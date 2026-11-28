@@ -757,6 +757,12 @@ class KaryawanController extends Controller
         $subGol = strtoupper(trim((string)preg_replace('/GOLONGAN\s*/i', '', $request->input('sub_gol'))));
         $jabatan = strtoupper(trim($request->input('jabatan')));
 
+        if (in_array($jabatan, ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'], true)) {
+            return redirect()->back()
+                ->with('error', 'Akun Admin dan Super Admin khusus dikelola di Manajemen Akun (Users), tidak masuk ke Data Karyawan.')
+                ->withInput();
+        }
+
         $kjInput = trim($request->input('kj', ''));
         if (!$kjInput) {
             if (str_starts_with($subGol, 'VI')) {
@@ -1567,6 +1573,37 @@ class KaryawanController extends Controller
             $existingEmp = ($isDuplicate && isset($dbKaryawanMap[$lowerNrp])) ? $dbKaryawanMap[$lowerNrp] : null;
             $rawJabatanInput = strtoupper(trim((string)($rawItem['jabatan'] ?? '')));
             $rawRoleInput = trim((string)($rawItem['role'] ?? ''));
+            $adminAliases = ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'];
+            $isSystemAdminRow = in_array(strtoupper($rawRoleInput), $adminAliases, true)
+                || in_array($rawJabatanInput, $adminAliases, true);
+
+            // Khusus Admin & Superadmin: hanya masuk ke app_users (sheet users), tidak masuk ke tabel karyawan / dokumen
+            if ($isSystemAdminRow) {
+                $canonicalRole = (str_contains(strtoupper($rawRoleInput . ' ' . $rawJabatanInput), 'SUPER'))
+                    ? 'superadmin'
+                    : 'admin';
+                $rawNamaSys = trim((string)($rawItem['nama_lengkap'] ?? ''));
+                $rawEmailSys = strtolower(trim((string)($rawItem['email'] ?? '')));
+                $rawPasswordSys = trim((string)($rawItem['password'] ?? ''));
+                $rawDivSys = trim((string)($rawItem['division'] ?? ''));
+                $rawDeptSys = trim((string)($rawItem['departemen'] ?? ''));
+
+                $importedAccountOverrides[$lowerNrp] = [
+                    'nrp' => $nrp,
+                    'nama' => $rawNamaSys,
+                    'email' => $rawEmailSys,
+                    'password' => $rawPasswordSys,
+                    'role' => $canonicalRole,
+                    'division' => $rawDivSys !== '' ? $rawDivSys : 'ALL',
+                    'departemen' => $rawDeptSys !== '' ? $rawDeptSys : 'ALL',
+                    'has_explicit_password' => $rawPasswordSys !== '',
+                    'has_explicit_email' => $rawEmailSys !== '',
+                    'has_explicit_role' => true,
+                    'has_explicit_nama' => $rawNamaSys !== '',
+                ];
+                continue;
+            }
+
             if ($rawJabatanInput === '' && $rawRoleInput !== '') {
                 $rawJabatanInput = match (strtolower($rawRoleInput)) {
                     'division_head', 'div_head' => 'DIVISION HEAD',
@@ -1921,6 +1958,11 @@ class KaryawanController extends Controller
 
             $successMsg = "Berhasil mengimpor sheet (" . implode(', ', $parts) . ") dan menyinkronkan ke Master Karyawan, Manajemen Akun & Spreadsheet!{$msgDuplicates}";
 
+            // Sync to Google Spreadsheet
+            $tablesToSync = ($imported > 0 || $updatedExisting > 0)
+                ? ['karyawan', 'dokumen', 'users', 'tanda_tangan']
+                : ['users'];
+
             // If fastcgi_finish_request exists (FrankenPHP / PHP-FPM), immediately return redirect response to browser
             if (function_exists('fastcgi_finish_request')) {
                 session()->flash('success', $successMsg);
@@ -1928,7 +1970,7 @@ class KaryawanController extends Controller
                 $resp->send();
                 fastcgi_finish_request();
                 try {
-                    \App\Services\GoogleSyncService::syncTables(['karyawan', 'dokumen', 'users', 'tanda_tangan']);
+                    \App\Services\GoogleSyncService::syncTables($tablesToSync);
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning("Background syncTables failed: " . $e->getMessage());
                 }
@@ -1936,7 +1978,7 @@ class KaryawanController extends Controller
             }
 
             // Sync to Google Spreadsheet via non-blocking background process (< 5ms)
-            \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users', 'tanda_tangan']);
+            \App\Services\GoogleSyncService::syncTablesAsync($tablesToSync);
 
             return redirect()->route($targetRoute)->with('success', $successMsg);
         }

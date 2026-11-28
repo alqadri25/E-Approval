@@ -359,10 +359,15 @@ class GoogleSyncService
                         $karyawanColSet = array_flip($karyawanCols);
 
                         DB::transaction(function () use ($empRows, $karyawanColSet) {
+                            $systemAccountNrps = User::whereIn('role', ['admin', 'superadmin'])->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
                             $sheetNrps = [];
                             foreach ($empRows as $row) {
                                 $nrp = trim((string)($row['nrp'] ?? ''));
                                 if ($nrp === '') continue;
+                                $jabUpper = strtoupper(trim((string)($row['jabatan'] ?? '')));
+                                if (in_array(strtolower($nrp), $systemAccountNrps, true) || in_array($jabUpper, ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'], true)) {
+                                    continue;
+                                }
                                 $sheetNrps[] = $nrp;
 
                                 $cleanRow = [];
@@ -2187,14 +2192,19 @@ class GoogleSyncService
                 $json = $response->json();
                 $data = $json['data'] ?? [];
 
-                // 0. Sync karyawan directly from Google Spreadsheet
+                // 0. Sync karyawan directly from Google Spreadsheet (kecuali Admin & Superadmin)
                 if (isset($data['karyawan']) && is_array($data['karyawan'])) {
+                    $systemAccountNrps = User::whereIn('role', ['admin', 'superadmin'])->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
                     $sheetNrps = [];
                     $kCols = Schema::getColumnListing('karyawan');
                     $kColSet = array_flip($kCols);
                     foreach ($data['karyawan'] as $kRow) {
                         $nrpK = trim((string)($kRow['nrp'] ?? ''));
                         if ($nrpK === '') continue;
+                        $jabUpperK = strtoupper(trim((string)($kRow['jabatan'] ?? '')));
+                        if (in_array(strtolower($nrpK), $systemAccountNrps, true) || in_array($jabUpperK, ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'], true)) {
+                            continue;
+                        }
                         $sheetNrps[] = $nrpK;
                         $cleanRow = [];
                         foreach ($kRow as $col => $val) {

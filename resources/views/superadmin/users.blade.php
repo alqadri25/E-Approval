@@ -58,7 +58,11 @@
                     this.applyKaryawanData(target, data.karyawan);
                 } else {
                     this.nrpLookupStatus = 'new_nrp';
-                    this.nrpLookupNote = 'NRP belum ada di Master Karyawan — saat disimpan akan otomatis ditambahkan ke Akun, Master Karyawan & Google Spreadsheet.';
+                    if (this.newUser.role === 'admin' || this.newUser.role === 'superadmin') {
+                        this.nrpLookupNote = 'Akun Admin / Super Admin disimpan khusus di tabel Users (Manajemen Akun) & Google Spreadsheet, tidak masuk Data Karyawan.';
+                    } else {
+                        this.nrpLookupNote = 'NRP belum ada di Master Karyawan — saat disimpan akan otomatis ditambahkan ke Akun, Master Karyawan & Google Spreadsheet.';
+                    }
                 }
             })
             .catch(() => {
@@ -484,7 +488,9 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Role Akun / Posisi</label>
-                            <select name="role" x-model="newUser.role" required class="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e] bg-white">
+                            <select name="role" x-model="newUser.role" required
+                                    @change="if (newUser.role === 'admin' || newUser.role === 'superadmin') { newUser.divisi = 'ALL'; newUser.departemen = 'ALL'; nrpLookupStatus = 'admin_only'; nrpLookupNote = 'Akun Admin / Super Admin khusus disimpan di tabel Users (Manajemen Akun) & Google Spreadsheet, tidak masuk Data Karyawan.'; } else if (nrpLookupStatus === 'admin_only') { nrpLookupStatus = ''; nrpLookupNote = ''; }"
+                                    class="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e] bg-white">
                                 @foreach($roleGroups as $groupLabel => $roles)
                                     <optgroup label="{{ $groupLabel }}">
                                         @foreach($roles as $val => $lbl)
@@ -499,7 +505,7 @@
                     <div x-show="nrpLookupNote" x-cloak
                          :class="{
                              'bg-emerald-50 border-emerald-300 text-emerald-800': nrpLookupStatus === 'master_only',
-                             'bg-blue-50 border-blue-300 text-blue-800': nrpLookupStatus === 'existing_user',
+                             'bg-blue-50 border-blue-300 text-blue-800': nrpLookupStatus === 'existing_user' || nrpLookupStatus === 'admin_only',
                              'bg-amber-50 border-amber-300 text-amber-800': nrpLookupStatus === 'new_nrp',
                              'bg-slate-50 border-slate-300 text-slate-600': nrpLookupStatus === 'searching'
                          }"
@@ -688,7 +694,8 @@
                         NRP &bull; NAMA LENGKAP &bull; EMAIL &bull; PASSWORD &bull; ROLE / POSITION &bull; DIVISION &bull; DEPARTMENT (&plusmn; CODE BAGIAN, SECTION, START WORK, KJ, GOLONGAN)
                     </div>
                     <ul class="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
-                        <li><strong>Update Email &amp; Password Massal</strong>: Jika kolom <code>EMAIL</code> / <code>PASSWORD</code> diisi per <code>NRP</code>, password dan email akun akan langsung diperbarui dan disinkronkan ke Master Karyawan &amp; Google Spreadsheet.</li>
+                        <li><strong>Update Email &amp; Password Massal</strong>: Jika kolom <code>EMAIL</code> / <code>PASSWORD</code> diisi per <code>NRP</code>, password dan email akun akan langsung diperbarui dan disinkronkan ke Manajemen Akun &amp; Google Spreadsheet.</li>
+                        <li><strong>Khusus Admin &amp; Super Admin</strong>: Baris dengan role <code>admin</code> / <code>superadmin</code> hanya disimpan di Manajemen Akun (<code>users</code>), tidak masuk Data Karyawan.</li>
                         <li><strong>Akun Otomatis</strong>: Dibuat untuk posisi <code>FOREMAN</code>, <code>SECTION HEAD</code>, <code>DEPT HEAD</code>, dan <code>DIV HEAD</code>.</li>
                         <li><strong>Format Default (jika Password kosong)</strong>: <code>NRP@Musashi{TahunMasuk}</code> (Contoh: <code>9@Musashi96</code>, <code>16353@Musashi23</code>).</li>
                     </ul>

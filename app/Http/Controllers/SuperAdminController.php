@@ -521,7 +521,11 @@ class SuperAdminController extends Controller
 
         $this->syncUserToMasterAndSpreadsheet($savedUser, null, true);
 
-        return redirect()->back()->with('success', "Akun '{$savedUser->nama}'" . ($cleanNrp !== '' ? " (NRP: {$cleanNrp})" : '') . " berhasil {$actionVerb} serta disinkronkan ke Master Karyawan dan Spreadsheet!");
+        $syncScope = ($savedUser->isAdmin() || $savedUser->isSuperadmin())
+            ? 'Manajemen Akun (Users) & Google Spreadsheet (khusus Users, tidak masuk Data Karyawan)'
+            : 'Master Karyawan dan Spreadsheet';
+
+        return redirect()->back()->with('success', "Akun '{$savedUser->nama}'" . ($cleanNrp !== '' ? " (NRP: {$cleanNrp})" : '') . " berhasil {$actionVerb} serta disinkronkan ke {$syncScope}!");
     }
 
     /**
@@ -590,17 +594,34 @@ class SuperAdminController extends Controller
 
         $this->syncUserToMasterAndSpreadsheet($targetUser, $oldNrp, true);
 
-        return redirect()->back()->with('success', "Data user '{$targetUser->nama}' berhasil diperbarui dan disinkronkan ke Master Karyawan & Spreadsheet.");
+        $syncScope = ($targetUser->isAdmin() || $targetUser->isSuperadmin())
+            ? 'Manajemen Akun (Users) & Spreadsheet (khusus Users, tidak masuk Data Karyawan)'
+            : 'Master Karyawan & Spreadsheet';
+
+        return redirect()->back()->with('success', "Data user '{$targetUser->nama}' berhasil diperbarui dan disinkronkan ke {$syncScope}.");
     }
 
     /**
-     * Synchronize created/updated user account to Master Karyawan, Dokumen, Tanda Tangan, Caches, and Google Spreadsheet
+     * Synchronize created/updated user account to Master Karyawan (non-admin), Dokumen, Tanda Tangan, Caches, and Google Spreadsheet
      */
     private function syncUserToMasterAndSpreadsheet(User $targetUser, ?string $oldNrp = null, bool $createKaryawanIfMissing = true): void
     {
         try {
             \App\Services\GoogleSyncService::syncUserUpsertRow($targetUser);
         } catch (\Throwable $e) {}
+
+        // Khusus Admin & Superadmin: hanya disimpan/disinkronkan ke tabel & sheet users (tidak masuk Data Karyawan / Dokumen)
+        if ($targetUser->isAdmin() || $targetUser->isSuperadmin()) {
+            try {
+                app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
+            } catch (\Throwable $e) {}
+            Cache::forget('sheet_all_users');
+            Cache::forget('last_sheet_users_pull_time');
+            try {
+                \App\Services\GoogleSyncService::syncTablesAsync(['users']);
+            } catch (\Throwable $e) {}
+            return;
+        }
 
         $tablesToSync = ['users'];
         $cleanNrp = trim((string)($targetUser->nrp ?? ''));
