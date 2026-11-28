@@ -76,7 +76,7 @@ class AccountSyncService
             }
         }
         $seksiUpper = strtoupper(trim($seksi));
-        if ((str_contains($seksiUpper, 'SECRETARY') || str_contains($pos, 'SECRETARY')) && $kjNum > 5) {
+        if ((str_contains($seksiUpper, 'SECRETARY') || str_contains($pos, 'SECRETARY')) && ($kjNum > 5 || $kjNum === 0)) {
             return [
                 'role' => 'department_head',
                 'label' => 'SECRETARY',
@@ -85,8 +85,43 @@ class AccountSyncService
         }
 
         // 6. Karyawan non-pimpinan (meskipun KJ >= 5 seperti Staf, Senior Staff, Gol 4 Non Kasie, Operator)
-        // Sekarang TIDAK dibuatkan akun dan tidak login sendiri.
+        // Sekarang TIDAK dibuatkan akun dan tidak login sendiri (kecuali Secretary).
         return null;
+    }
+
+    /**
+     * Validate and normalize email; treats '-', 'null', 'n/a', and malformed values as empty.
+     */
+    public static function normalizeValidEmail(?string $email): string
+    {
+        $clean = strtolower(trim((string)($email ?? '')));
+        if ($clean === '' || in_array($clean, ['-', 'null', 'n/a', 'na', 'none'], true)) {
+            return '';
+        }
+        return filter_var($clean, FILTER_VALIDATE_EMAIL) ? $clean : '';
+    }
+
+    /**
+     * Determine whether an app_users role is allowed in Manajemen Akun.
+     * Excludes non-structural Staf, Operator, Leader, and non-secretary Gol 4 Non Kasie.
+     */
+    public static function isUserEligibleForAccount(User $u): bool
+    {
+        $r = strtolower(trim((string)$u->role));
+        return in_array($r, [
+            'superadmin',
+            'admin',
+            'hr',
+            'foreman',
+            'ketua',
+            'section_head',
+            'sechead',
+            'department_head',
+            'dept_head',
+            'division_head',
+            'div_head',
+            'secretary',
+        ], true);
     }
 
     /**
@@ -200,7 +235,7 @@ class AccountSyncService
         $nama = trim((string)($emp->nama_lengkap ?? '')) ?: ('User ' . $cleanNrp);
         $role = $leadership ? $leadership['role'] : 'foreman';
         $posLabel = $leadership ? $leadership['label'] : 'FOREMAN';
-        $empEmail = !empty($emp->email) ? strtolower(trim((string)$emp->email)) : '';
+        $empEmail = self::normalizeValidEmail($emp->email ?? null);
         $email = $empEmail !== '' ? $empEmail : self::generateAccountEmail($cleanNrp, $posLabel);
         $passwordPlain = self::generateAccountPassword($cleanNrp, (string)($emp->tgl_masuk ?? ''));
 
@@ -209,15 +244,16 @@ class AccountSyncService
         $rawDiv = trim((string)($emp->division ?? ''));
         $divisi = ($rawDiv !== '' && $rawDiv !== '-') ? $rawDiv : 'ALL';
 
-        $existingUser = User::where('nrp', $cleanNrp)->first()
-            ?? User::where('email', $email)->first();
+        $existingUser = User::whereRaw('LOWER(TRIM(nrp)) = ?', [strtolower($cleanNrp)])->first()
+            ?? User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($email)])->first();
 
         if ($existingUser) {
             if ($existingUser->isAdmin() || $existingUser->isSuperadmin()) {
                 return null;
             }
             $dirty = false;
-            if ($existingUser->nama !== $nama) {
+            $curNama = trim((string)($existingUser->nama ?? ''));
+            if ($curNama === '' || str_starts_with($curNama, 'User ')) {
                 $existingUser->nama = $nama;
                 $dirty = true;
             }
@@ -225,27 +261,27 @@ class AccountSyncService
                 $existingUser->role = $role;
                 $dirty = true;
             }
-            if ($existingUser->departemen !== $dept) {
+            if ((empty($existingUser->departemen) || $existingUser->departemen === '-' || strtoupper(trim((string)$existingUser->departemen)) === 'ALL') && strtoupper($dept) !== 'ALL') {
                 $existingUser->departemen = $dept;
                 $dirty = true;
             }
-            if ((empty($existingUser->divisi) || strtoupper(trim((string)$existingUser->divisi)) === 'ALL' || $existingUser->divisi === '-') && $divisi !== 'ALL') {
+            if ((empty($existingUser->divisi) || strtoupper(trim((string)$existingUser->divisi)) === 'ALL' || $existingUser->divisi === '-') && strtoupper($divisi) !== 'ALL') {
                 $existingUser->divisi = $divisi;
                 $dirty = true;
             }
-            if ($empEmail !== '' && $existingUser->email !== $empEmail) {
-                $existingUser->email = $empEmail;
-                $dirty = true;
-            } elseif (empty($existingUser->email)) {
+            $existingEmailClean = self::normalizeValidEmail($existingUser->email ?? null);
+            if ($existingEmailClean === '') {
                 $existingUser->email = $email;
                 $dirty = true;
+            } elseif ($empEmail === '') {
+                DB::table('karyawan')->where('nrp', $cleanNrp)->update(['email' => $existingEmailClean]);
             }
             if ($existingUser->aktif != 1) {
                 $existingUser->aktif = 1;
                 $dirty = true;
             }
             if (empty($existingUser->barcodettd) || empty($existingUser->ttdbarcode)) {
-                $existingUser->barcodettd = User::generateBarcodeDataUri($cleanNrp, $nama, $role);
+                $existingUser->barcodettd = User::generateBarcodeDataUri($cleanNrp, $existingUser->nama ?: $nama, $role);
                 $existingUser->ttdbarcode = $existingUser->barcodettd;
                 $dirty = true;
             }
@@ -302,7 +338,7 @@ class AccountSyncService
 
         $karyawanByNrp = [];
         foreach ($karyawan as $emp) {
-            $karyawanByNrp[trim((string)$emp->nrp)] = $emp;
+            $karyawanByNrp[strtolower(trim((string)$emp->nrp))] = $emp;
         }
 
         // Target leadership & KJ > 5 roles that should strictly map to active leadership employees
@@ -314,34 +350,34 @@ class AccountSyncService
         $deletedNrps = [];
         $deletedEmails = [];
 
-        // Hapus akun pimpinan yang tidak lagi terhubung ke data karyawan aktif
-        $activeSupervisors = array_unique(array_filter(array_merge(
+        // Hapus akun non-struktural (Staf/Operator/Gol 4 Non Kasie non-secretary) atau pimpinan yg sudah turun jabatan
+        $activeSupervisors = array_unique(array_filter(array_map('strtolower', array_merge(
             $activeForemanNrps,
             $activeSectionHeadNrps,
             $activeDeptHeadNrps,
             $activeDivHeadNrps
-        )));
+        ))));
 
         foreach ($leadershipUsers as $u) {
             $uNrp = trim((string)$u->nrp);
-            $emp = ($uNrp !== '' && isset($karyawanByNrp[$uNrp])) ? $karyawanByNrp[$uNrp] : null;
+            $uLowerNrp = strtolower($uNrp);
+            $emp = ($uLowerNrp !== '' && isset($karyawanByNrp[$uLowerNrp])) ? $karyawanByNrp[$uLowerNrp] : null;
 
             $shouldDelete = false;
             $reason = '';
 
-            if (empty($uNrp) || !$emp) {
-                // If user has no NRP or employee record is not found in master karyawan:
-                // Only keep if they are explicitly an active supervisor of someone
-                if (empty($uNrp) || !in_array($uNrp, $activeSupervisors)) {
-                    $shouldDelete = true;
-                    $reason = 'Tidak terdaftar di master karyawan aktif';
-                }
-            } else {
+            if (!self::isUserEligibleForAccount($u)) {
+                $shouldDelete = true;
+                $reason = "Role '{$u->role}' bukan akun penilai / pimpinan / secretary / admin";
+            } elseif ($uLowerNrp === '') {
+                $shouldDelete = true;
+                $reason = 'Akun non-admin tidak memiliki NRP';
+            } elseif ($emp) {
                 // Employee exists in master karyawan:
                 // 1. Check if user is an active supervisor of someone
-                $isSupervisor = in_array($uNrp, $activeSupervisors);
+                $isSupervisor = in_array($uLowerNrp, $activeSupervisors, true);
 
-                // 2. Check if user currently qualifies for an account based on their current jabatan, KJ, sub_gol, golongan
+                // 2. Check if user currently qualifies for an account based on their current jabatan, KJ, sub_gol, golongan, seksi
                 $qualification = self::resolveLeadershipRole(
                     (string)($emp->jabatan ?? ''),
                     (string)($emp->kj ?? ''),
@@ -350,10 +386,10 @@ class AccountSyncService
                     (string)($emp->seksi ?? ($emp->nama_sect ?? ''))
                 );
 
-                // If NOT an active supervisor AND does not qualify (e.g. KJ dropped to KJ 5 kebawah / KJ <= 5 and non-leadership position like STAF):
+                // If NOT an active supervisor AND does not qualify (e.g. Gol 4 Non Kasie non-secretary / Staf / Operator):
                 if (!$isSupervisor && !$qualification) {
                     $shouldDelete = true;
-                    $reason = "Posisi/KJ tidak memenuhi kriteria akun pimpinan / KJ 5 ke atas (KJ: {$emp->kj}, Jabatan: {$emp->jabatan})";
+                    $reason = "Posisi/KJ tidak memenuhi kriteria akun pimpinan / Secretary (KJ: {$emp->kj}, Jabatan: {$emp->jabatan})";
                 }
             }
 
@@ -419,7 +455,7 @@ class AccountSyncService
                 $nama = trim((string)($emp->nama_lengkap ?? '')) ?: ('User ' . $nrp);
                 $role = $leadership['role'];
                 $posLabel = $leadership['label'];
-                $empEmail = !empty($emp->email) ? strtolower(trim((string)$emp->email)) : '';
+                $empEmail = self::normalizeValidEmail($emp->email ?? null);
                 $email = $empEmail !== '' ? $empEmail : self::generateAccountEmail($nrp, $posLabel);
                 $passwordPlain = self::generateAccountPassword($nrp, (string)($emp->tgl_masuk ?? ''));
 
@@ -434,8 +470,12 @@ class AccountSyncService
                 $existingUser = $usersByNrp[$lowerNrp] ?? ($usersByEmail[$lowerEmail] ?? null);
 
                 if ($existingUser) {
+                    if ($existingUser->isAdmin() || $existingUser->isSuperadmin()) {
+                        continue;
+                    }
                     $dirty = false;
-                    if ($existingUser->nama !== $nama) {
+                    $curNama = trim((string)($existingUser->nama ?? ''));
+                    if ($curNama === '' || str_starts_with($curNama, 'User ')) {
                         $existingUser->nama = $nama;
                         $dirty = true;
                     }
@@ -443,27 +483,27 @@ class AccountSyncService
                         $existingUser->role = $role;
                         $dirty = true;
                     }
-                    if ($existingUser->departemen !== $dept) {
+                    if ((empty($existingUser->departemen) || $existingUser->departemen === '-' || strtoupper(trim((string)$existingUser->departemen)) === 'ALL') && strtoupper($dept) !== 'ALL') {
                         $existingUser->departemen = $dept;
                         $dirty = true;
                     }
-                    if ((empty($existingUser->divisi) || strtoupper(trim((string)$existingUser->divisi)) === 'ALL' || $existingUser->divisi === '-') && $divisi !== 'ALL') {
+                    if ((empty($existingUser->divisi) || strtoupper(trim((string)$existingUser->divisi)) === 'ALL' || $existingUser->divisi === '-') && strtoupper($divisi) !== 'ALL') {
                         $existingUser->divisi = $divisi;
                         $dirty = true;
                     }
-                    if ($empEmail !== '' && $existingUser->email !== $empEmail) {
-                        $existingUser->email = $empEmail;
-                        $dirty = true;
-                    } elseif (empty($existingUser->email)) {
+                    $existingEmailClean = self::normalizeValidEmail($existingUser->email ?? null);
+                    if ($existingEmailClean === '') {
                         $existingUser->email = $email;
                         $dirty = true;
+                    } elseif ($empEmail === '') {
+                        DB::table('karyawan')->where('nrp', $nrp)->update(['email' => $existingEmailClean]);
                     }
                     if ($existingUser->aktif != 1) {
                         $existingUser->aktif = 1;
                         $dirty = true;
                     }
                     if (empty($existingUser->barcodettd) || empty($existingUser->ttdbarcode)) {
-                        $barcodeData = User::generateBarcodeDataUri($nrp, $nama, $role);
+                        $barcodeData = User::generateBarcodeDataUri($nrp, $existingUser->nama ?: $nama, $role);
                         $existingUser->barcodettd = $barcodeData;
                         $existingUser->ttdbarcode = $barcodeData;
                         $dirty = true;
@@ -484,7 +524,7 @@ class AccountSyncService
                     $details[] = [
                         'action' => 'updated',
                         'nrp' => $nrp,
-                        'nama' => $nama,
+                        'nama' => $existingUser->nama ?: $nama,
                         'role' => $role,
                         'email' => $existingUser->email,
                         'password' => $existingUser->password ?: $passwordPlain,

@@ -169,8 +169,6 @@ class SuperAdminController extends Controller
             \App\Services\AccountSyncService::syncLeadershipAccountsFromKaryawan();
         }
 
-        $karyawanNrps = DB::table('karyawan')->pluck('nrp')->map(fn($n) => trim((string)$n))->filter()->toArray();
-
         $allUsers = User::orderBy('id', 'asc')->get();
 
         // If logged-in user is not Super Admin (e.g. Admin), hide Super Admin accounts entirely
@@ -178,13 +176,22 @@ class SuperAdminController extends Controller
             $allUsers = $allUsers->reject(fn($u) => $u->isSuperadmin());
         }
 
-        // Only display system administrators and active leadership accounts found in Master Karyawan
-        $allUsers = $allUsers->filter(function ($u) use ($karyawanNrps) {
-            if ($u->isAdmin() || $u->isSuperadmin()) {
-                return true;
+        // Only display eligible accounts (Admin, Superadmin, HR, & active Leadership / Secretary)
+        // Also keeps accounts added in Manajemen Akun even before Master Karyawan is uploaded, without duplicates
+        $seenNrps = [];
+        $allUsers = $allUsers->filter(function ($u) use (&$seenNrps) {
+            if (!\App\Services\AccountSyncService::isUserEligibleForAccount($u)) {
+                return false;
             }
-            return !empty($u->nrp) && in_array(trim((string)$u->nrp), $karyawanNrps);
-        });
+            $nrpKey = strtolower(trim((string)($u->nrp ?? '')));
+            if ($nrpKey !== '') {
+                if (isset($seenNrps[$nrpKey])) {
+                    return false;
+                }
+                $seenNrps[$nrpKey] = true;
+            }
+            return true;
+        })->values();
 
         // Preload and resolve Division and Department for each user
         $karyawanRows = DB::table('karyawan')->get()->keyBy(fn($k) => trim((string)$k->nrp));
@@ -269,25 +276,19 @@ class SuperAdminController extends Controller
             'admin' => $allUsers->where('role', 'admin')->count(),
             'foreman' => $allUsers->whereIn('role', ['foreman', 'ketua'])->count(),
             'section_head' => $allUsers->where('role', 'section_head')->count(),
-            'dept_head' => $allUsers->whereIn('role', ['department_head', 'dept_head'])->count(),
+            'dept_head' => $allUsers->whereIn('role', ['department_head', 'dept_head', 'secretary'])->count(),
             'div_head' => $allUsers->whereIn('role', ['division_head', 'div_head'])->count(),
-            'gol_4_non_kasie' => $allUsers->filter(fn($u) => $u->isGol4NonKasie())->count(),
-            'staff' => $allUsers->filter(fn($u) => in_array(strtoupper(trim($u->role)), ['STAFF', 'STAF', 'SENIOR STAFF', 'OPERATOR (ORIGIN : STAFF KJ5)', 'OPERATOR']))->count(),
         ];
 
         $filteredUsers = $allUsers;
 
         if ($activeRole !== 'semua') {
             if ($activeRole === 'dept_head') {
-                $filteredUsers = $filteredUsers->whereIn('role', ['department_head', 'dept_head']);
+                $filteredUsers = $filteredUsers->whereIn('role', ['department_head', 'dept_head', 'secretary']);
             } elseif ($activeRole === 'foreman') {
                 $filteredUsers = $filteredUsers->whereIn('role', ['foreman', 'ketua']);
             } elseif ($activeRole === 'div_head') {
                 $filteredUsers = $filteredUsers->whereIn('role', ['division_head', 'div_head']);
-            } elseif ($activeRole === 'gol_4_non_kasie') {
-                $filteredUsers = $filteredUsers->filter(fn($u) => $u->isGol4NonKasie());
-            } elseif ($activeRole === 'staff' || $activeRole === 'staf') {
-                $filteredUsers = $filteredUsers->filter(fn($u) => in_array(strtoupper(trim($u->role)), ['STAFF', 'STAF', 'SENIOR STAFF', 'OPERATOR (ORIGIN : STAFF KJ5)', 'OPERATOR']));
             } else {
                 $filteredUsers = $filteredUsers->where('role', $activeRole);
             }
@@ -333,17 +334,25 @@ class SuperAdminController extends Controller
                 $dept = 'ALL';
             }
 
-            $posInfo = \App\Services\AccountSyncService::resolveLeadershipRole($k->jabatan ?? '', $k->kj ?? '', $k->sub_gol ?? '', $k->golongan ?? '');
-            $role = $posInfo['role'] ?? ($k->jabatan ?? 'STAFF');
-            $posLabel = $posInfo['label'] ?? 'STAFF';
-            $email = !empty($k->email) ? strtolower(trim((string)$k->email)) : \App\Services\AccountSyncService::generateAccountEmail($cleanNrp, $posLabel);
+            $posInfo = \App\Services\AccountSyncService::resolveLeadershipRole(
+                $k->jabatan ?? '',
+                $k->kj ?? '',
+                $k->sub_gol ?? '',
+                $k->golongan ?? '',
+                $k->seksi ?? ($k->nama_sect ?? '')
+            );
+            $role = $posInfo['role'] ?? 'foreman';
+            $posLabel = $posInfo['label'] ?? 'FOREMAN';
+            $validEmpEmail = \App\Services\AccountSyncService::normalizeValidEmail($k->email ?? null);
+            $email = $validEmpEmail !== '' ? $validEmpEmail : \App\Services\AccountSyncService::generateAccountEmail($cleanNrp, $posLabel);
             $password = \App\Services\AccountSyncService::generateAccountPassword($cleanNrp, $k->tgl_masuk ?? null);
             $namaEmp = trim((string)$k->nama_lengkap);
 
             $uMatch = $existingUsersByNrp->get($cleanNrp);
             if ($uMatch) {
-                if (!empty($uMatch->email)) {
-                    $email = strtolower(trim((string)$uMatch->email));
+                $validMatchEmail = \App\Services\AccountSyncService::normalizeValidEmail($uMatch->email ?? null);
+                if ($validMatchEmail !== '') {
+                    $email = $validMatchEmail;
                 }
                 if (!empty($uMatch->password)) {
                     $password = $uMatch->password;
@@ -381,16 +390,8 @@ class SuperAdminController extends Controller
             'Struktural (Penilai)' => [
                 'foreman' => 'Foreman',
                 'section_head' => 'Section Head',
-                'department_head' => 'Department Head',
+                'department_head' => 'Department Head / Secretary',
                 'division_head' => 'Division Head',
-            ],
-            'Non-Struktural & Posisi / Staf' => [
-                'STAF' => 'Staf',
-                'STAFF' => 'Staff',
-                'GOL 4 NON KASIE' => 'Gol 4 Non Kasie',
-                'SENIOR STAFF' => 'Senior Staff',
-                'OPERATOR (ORIGIN : STAFF KJ5)' => 'Operator (Origin : Staff KJ5)',
-                'OPERATOR' => 'Operator',
             ],
             'Administrator Sistem' => [
                 'admin' => 'Admin Penilaian',
@@ -399,26 +400,6 @@ class SuperAdminController extends Controller
 
         if ($user->isSuperadmin()) {
             $roleGroups['Administrator Sistem']['superadmin'] = 'Super Admin';
-        }
-
-        // Auto-discover any additional unique roles in app_users
-        $knownKeys = [];
-        foreach ($roleGroups as $g) {
-            foreach ($g as $k => $v) {
-                $knownKeys[strtoupper($k)] = true;
-            }
-        }
-
-        $extraRoles = [];
-        foreach ($allUsers as $u) {
-            $r = trim((string)$u->role);
-            if ($r !== '' && !isset($knownKeys[strtoupper($r)])) {
-                $extraRoles[$r] = $u->roleLabel();
-                $knownKeys[strtoupper($r)] = true;
-            }
-        }
-        if (!empty($extraRoles)) {
-            $roleGroups['Posisi Lainnya'] = $extraRoles;
         }
 
         return view('superadmin.users', compact(
@@ -447,18 +428,31 @@ class SuperAdminController extends Controller
             abort(403, 'Akses terbatas untuk Admin dan Super Admin.');
         }
 
-        if (!$currentUser->isSuperadmin() && $request->input('role') === 'superadmin') {
+        $cleanRoleInput = trim((string)$request->input('role', ''));
+        if (strtolower($cleanRoleInput) === 'secretary') {
+            $request->merge(['role' => 'department_head']);
+            $cleanRoleInput = 'department_head';
+        }
+
+        if (!$currentUser->isSuperadmin() && $cleanRoleInput === 'superadmin') {
             return redirect()->back()->with('error', 'Admin tidak memiliki wewenang membuat akun Super Admin.');
         }
 
+        $allowedRoles = ['superadmin', 'admin', 'hr', 'foreman', 'ketua', 'section_head', 'sechead', 'department_head', 'dept_head', 'division_head', 'div_head'];
+        if (!in_array(strtolower($cleanRoleInput), $allowedRoles, true)) {
+            return redirect()->back()->with('error', 'Hanya posisi berwenang (Foreman, Section Head, Dept Head / Secretary, Div Head, Admin, Super Admin) yang dapat memiliki akun login.');
+        }
+
         $cleanNrp = trim((string)$request->input('nrp', ''));
-        $existingByNrp = $cleanNrp !== '' ? User::where('nrp', $cleanNrp)->first() : null;
+        $existingByNrp = $cleanNrp !== ''
+            ? User::whereRaw('LOWER(TRIM(nrp)) = ?', [strtolower($cleanNrp)])->first()
+            : null;
 
         if ($existingByNrp && !$currentUser->isSuperadmin() && $existingByNrp->isSuperadmin()) {
             return redirect()->back()->with('error', 'Admin tidak memiliki wewenang mengubah akun Super Admin.');
         }
 
-        $cleanEmail = strtolower(trim((string)$request->input('email', '')));
+        $cleanEmail = \App\Services\AccountSyncService::normalizeValidEmail($request->input('email', ''));
         $request->merge(['email' => $cleanEmail]);
 
         $emailUniqueRule = \Illuminate\Validation\Rule::unique('app_users', 'email');
@@ -545,13 +539,28 @@ class SuperAdminController extends Controller
             return redirect()->back()->with('error', 'Admin tidak memiliki wewenang mengubah akun Super Admin.');
         }
 
-        if (!$currentUser->isSuperadmin() && $request->input('role') === 'superadmin') {
+        $cleanRoleInput = trim((string)$request->input('role', ''));
+        if (strtolower($cleanRoleInput) === 'secretary') {
+            $request->merge(['role' => 'department_head']);
+            $cleanRoleInput = 'department_head';
+        }
+
+        if (!$currentUser->isSuperadmin() && $cleanRoleInput === 'superadmin') {
             return redirect()->back()->with('error', 'Admin tidak memiliki wewenang mengubah role menjadi Super Admin.');
         }
 
-        $cleanEmail = strtolower(trim((string)$request->input('email', '')));
+        $allowedRoles = ['superadmin', 'admin', 'hr', 'foreman', 'ketua', 'section_head', 'sechead', 'department_head', 'dept_head', 'division_head', 'div_head'];
+        if (!in_array(strtolower($cleanRoleInput), $allowedRoles, true)) {
+            return redirect()->back()->with('error', 'Hanya posisi berwenang (Foreman, Section Head, Dept Head / Secretary, Div Head, Admin, Super Admin) yang dapat memiliki akun login.');
+        }
+
+        $cleanEmail = \App\Services\AccountSyncService::normalizeValidEmail($request->input('email', ''));
         $cleanNrp = trim((string)$request->input('nrp', ''));
         $request->merge(['email' => $cleanEmail, 'nrp' => $cleanNrp ?: null]);
+
+        if ($cleanNrp !== '' && User::whereRaw('LOWER(TRIM(nrp)) = ?', [strtolower($cleanNrp)])->where('id', '!=', $targetUser->id)->exists()) {
+            return redirect()->back()->with('error', "NRP '{$cleanNrp}' sudah digunakan oleh akun lain. Tidak boleh ada NRP duplikat.")->withInput();
+        }
 
         $nrpRules = ['nullable', 'string', 'max:50'];
         if ($cleanNrp !== '') {

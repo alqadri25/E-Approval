@@ -1549,12 +1549,30 @@ class KaryawanController extends Controller
         $existingDocNrps = DB::table('dokumen')->pluck('nrp')->mapWithKeys(fn ($n) => [strtolower(trim((string)$n)) => true])->toArray();
         $activePeriod = DB::table('periode')->where('status', 'aktif')->first() ?? (object)['id' => 1];
 
+        $importSource = trim((string)$request->input('import_source', ''));
+        $isManajemenAkunImport = ($importSource === 'manajemen_akun');
+        $hasMasterColumns = false;
+        foreach ($parsedRows as $chkRow) {
+            if (
+                trim((string)($chkRow['kj'] ?? '')) !== ''
+                || trim((string)($chkRow['sub_gol'] ?? '')) !== ''
+                || trim((string)($chkRow['golongan'] ?? '')) !== ''
+                || trim((string)($chkRow['tgl_masuk'] ?? '')) !== ''
+                || trim((string)($chkRow['nama_sect'] ?? '')) !== ''
+                || trim((string)($chkRow['code_bagian'] ?? '')) !== ''
+            ) {
+                $hasMasterColumns = true;
+                break;
+            }
+        }
+
         $now = now()->toDateTimeString();
         $maxDocId = (int)(DB::table('dokumen')->max('id') ?? 0);
         $karyawanInserts = [];
         $karyawanUpdates = [];
         $dokumenInserts = [];
         $importedAccountOverrides = [];
+        $seenImportNrps = [];
 
         foreach ($parsedRows as $rawItem) {
             $nrp = trim((string)($rawItem['nrp'] ?? ''));
@@ -1563,6 +1581,42 @@ class KaryawanController extends Controller
             }
 
             $lowerNrp = strtolower($nrp);
+            if (isset($seenImportNrps[$lowerNrp])) {
+                continue;
+            }
+            $seenImportNrps[$lowerNrp] = true;
+
+            // Jika upload dilakukan khusus dari Manajemen Akun dengan format kolom akun (tanpa kolom Master Karyawan),
+            // simpan khusus ke Manajemen Akun (app_users) tanpa membuat baris dummy di tabel karyawan/dokumen.
+            if ($isManajemenAkunImport && !$hasMasterColumns) {
+                $rawNamaAcc = trim((string)($rawItem['nama_lengkap'] ?? ''));
+                $rawEmailAcc = \App\Services\AccountSyncService::normalizeValidEmail($rawItem['email'] ?? '');
+                $rawPasswordAcc = trim((string)($rawItem['password'] ?? ''));
+                $rawRoleAcc = trim((string)($rawItem['role'] ?? ($rawItem['jabatan'] ?? '')));
+                $rawDivAcc = trim((string)($rawItem['division'] ?? ''));
+                $rawDeptAcc = trim((string)($rawItem['departemen'] ?? ''));
+
+                $importedAccountOverrides[$lowerNrp] = [
+                    'nrp' => $nrp,
+                    'nama' => $rawNamaAcc,
+                    'email' => $rawEmailAcc,
+                    'password' => $rawPasswordAcc,
+                    'role' => $rawRoleAcc,
+                    'jabatan' => strtoupper(trim((string)($rawItem['jabatan'] ?? ''))),
+                    'seksi' => strtoupper(trim((string)($rawItem['nama_sect'] ?? ''))),
+                    'kj' => strtoupper(trim((string)($rawItem['kj'] ?? ''))),
+                    'sub_gol' => strtoupper(trim((string)($rawItem['sub_gol'] ?? ''))),
+                    'golongan' => strtoupper(trim((string)($rawItem['golongan'] ?? ''))),
+                    'division' => $rawDivAcc,
+                    'departemen' => $rawDeptAcc,
+                    'has_explicit_password' => $rawPasswordAcc !== '',
+                    'has_explicit_email' => $rawEmailAcc !== '',
+                    'has_explicit_role' => $rawRoleAcc !== '',
+                    'has_explicit_nama' => $rawNamaAcc !== '',
+                ];
+                continue;
+            }
+
             $isDuplicate = isset($existingNrps[$lowerNrp]);
             if ($isDuplicate && !$syncExisting) {
                 $existingPerson = $existingNrps[$lowerNrp];
@@ -1583,7 +1637,7 @@ class KaryawanController extends Controller
                     ? 'superadmin'
                     : 'admin';
                 $rawNamaSys = trim((string)($rawItem['nama_lengkap'] ?? ''));
-                $rawEmailSys = strtolower(trim((string)($rawItem['email'] ?? '')));
+                $rawEmailSys = \App\Services\AccountSyncService::normalizeValidEmail($rawItem['email'] ?? '');
                 $rawPasswordSys = trim((string)($rawItem['password'] ?? ''));
                 $rawDivSys = trim((string)($rawItem['division'] ?? ''));
                 $rawDeptSys = trim((string)($rawItem['departemen'] ?? ''));
@@ -1594,6 +1648,11 @@ class KaryawanController extends Controller
                     'email' => $rawEmailSys,
                     'password' => $rawPasswordSys,
                     'role' => $canonicalRole,
+                    'jabatan' => strtoupper($canonicalRole),
+                    'seksi' => '',
+                    'kj' => '',
+                    'sub_gol' => '',
+                    'golongan' => '',
                     'division' => $rawDivSys !== '' ? $rawDivSys : 'ALL',
                     'departemen' => $rawDeptSys !== '' ? $rawDeptSys : 'ALL',
                     'has_explicit_password' => $rawPasswordSys !== '',
@@ -1677,9 +1736,10 @@ class KaryawanController extends Controller
                 ? $rawDivision
                 : (trim((string)($existingEmp->division ?? '')) ?: 'PRODUCTION A DIV');
 
-            $rawEmailInput = strtolower(trim((string)($rawItem['email'] ?? '')));
+            $rawEmailInput = \App\Services\AccountSyncService::normalizeValidEmail($rawItem['email'] ?? '');
             $rawPasswordInput = trim((string)($rawItem['password'] ?? ''));
-            $resolvedEmailVal = $rawEmailInput !== '' ? $rawEmailInput : strtolower(trim((string)($existingEmp->email ?? '')));
+            $existingEmpEmailClean = \App\Services\AccountSyncService::normalizeValidEmail($existingEmp->email ?? '');
+            $resolvedEmailVal = $rawEmailInput !== '' ? $rawEmailInput : $existingEmpEmailClean;
             $rawKetInput = trim((string)($rawItem['keterangan'] ?? ''));
             $rawEmpTypeInput = trim((string)($rawItem['employment_type'] ?? ''));
 
@@ -1689,6 +1749,11 @@ class KaryawanController extends Controller
                 'email' => $rawEmailInput,
                 'password' => $rawPasswordInput,
                 'role' => $rawRoleInput,
+                'jabatan' => $jabatan,
+                'seksi' => $namaSect,
+                'kj' => $kj,
+                'sub_gol' => $subGol,
+                'golongan' => $golongan,
                 'division' => $rawDivision,
                 'departemen' => $rawDept,
                 'has_explicit_password' => $rawPasswordInput !== '',
@@ -1934,11 +1999,18 @@ class KaryawanController extends Controller
             \Illuminate\Support\Facades\Cache::forget('last_sheet_users_pull_time');
             \Illuminate\Support\Facades\Cache::flush();
 
-            // Automatically create / sync leadership accounts (Foreman, Section Head, Dept Head, Div Head)
-            $syncRes = \App\Services\AccountSyncService::syncLeadershipAccountsFromKaryawan();
+            // Sync structural leadership & secretary accounts when Master Karyawan data was imported/updated
+            $syncRes = ($imported > 0 || $updatedExisting > 0)
+                ? \App\Services\AccountSyncService::syncLeadershipAccountsFromKaryawan()
+                : ['total' => 0];
 
             // Apply explicit Password, Email, Nama, Role, Division, Department overrides from uploaded Excel
-            $overrideStats = $this->applyImportedAccountOverrides($importedAccountOverrides, $user);
+            $overrideStats = $this->applyImportedAccountOverrides($importedAccountOverrides, $user, $isManajemenAkunImport);
+
+            // Enforce clean accounts: ensure no non-leadership/non-secretary Staf or Gol 4 Non Kasie accounts exist
+            if ($imported > 0 || $updatedExisting > 0) {
+                \App\Services\AccountSyncService::cleanupPhantomLeadershipAccounts();
+            }
 
             $parts = [];
             if ($imported > 0) {
@@ -1988,11 +2060,19 @@ class KaryawanController extends Controller
 
     /**
      * Apply explicit Password, Email, Nama, Role, Division, and Department overrides from Excel import to app_users & dokumen.
+     * Strictly creates accounts ONLY for eligible leadership/secretary/admin roles (never Staf, Operator, Leader, or non-secretary Gol 4 Non Kasie).
+     * When imported from Master Karyawan, preserves existing custom emails/passwords and fills only missing fields.
      */
-    private function applyImportedAccountOverrides(array $overrides, User $actor): array
+    private function applyImportedAccountOverrides(array $overrides, User $actor, bool $isManajemenAkunImport = false): array
     {
         $accountsUpdated = 0;
         $passwordsUpdated = 0;
+        $eligibleSystemAndStructural = [
+            'superadmin', 'admin', 'hr',
+            'foreman', 'ketua', 'section_head', 'sechead',
+            'department_head', 'dept_head', 'division_head', 'div_head',
+            'secretary',
+        ];
 
         foreach ($overrides as $ov) {
             $nrp = trim((string)($ov['nrp'] ?? ''));
@@ -2001,7 +2081,8 @@ class KaryawanController extends Controller
             }
 
             $hasExplicitPw = !empty($ov['has_explicit_password']) && trim((string)$ov['password']) !== '';
-            $hasExplicitEmail = !empty($ov['has_explicit_email']) && trim((string)$ov['email']) !== '';
+            $cleanOvEmail = \App\Services\AccountSyncService::normalizeValidEmail($ov['email'] ?? '');
+            $hasExplicitEmail = !empty($ov['has_explicit_email']) && $cleanOvEmail !== '';
             $hasExplicitRole = !empty($ov['has_explicit_role']) && trim((string)$ov['role']) !== '';
             $hasExplicitNama = !empty($ov['has_explicit_nama']) && trim((string)$ov['nama']) !== '';
 
@@ -2009,33 +2090,60 @@ class KaryawanController extends Controller
                 continue;
             }
 
-            $targetAcc = User::where('nrp', $nrp)->first();
+            $targetAcc = User::whereRaw('LOWER(TRIM(nrp)) = ?', [strtolower($nrp)])->first();
             if ($targetAcc && $targetAcc->isSuperadmin() && !$actor->isSuperadmin()) {
                 continue;
             }
 
-            $empRow = DB::table('karyawan')->where('nrp', $nrp)->first();
+            $empRow = DB::table('karyawan')->whereRaw('LOWER(TRIM(nrp)) = ?', [strtolower($nrp)])->first();
 
-            if (!$targetAcc && ($hasExplicitPw || $hasExplicitEmail)) {
-                $role = $hasExplicitRole ? trim((string)$ov['role']) : 'foreman';
+            // Resolve whether this employee/row is eligible for a login account
+            $rawRoleLower = strtolower(trim((string)($ov['role'] ?? '')));
+            $canonicalRole = match ($rawRoleLower) {
+                'dept_head', 'secretary' => 'department_head',
+                'div_head' => 'division_head',
+                'sechead' => 'section_head',
+                'ketua' => 'foreman',
+                default => $rawRoleLower,
+            };
+
+            $resolvedFromRowOrMaster = \App\Services\AccountSyncService::resolveLeadershipRole(
+                (string)($empRow->jabatan ?? ($ov['jabatan'] ?? '')),
+                (string)($empRow->kj ?? ($ov['kj'] ?? '')),
+                (string)($empRow->sub_gol ?? ($ov['sub_gol'] ?? '')),
+                (string)($empRow->golongan ?? ($ov['golongan'] ?? '')),
+                (string)($empRow->seksi ?? ($empRow->nama_sect ?? ($ov['seksi'] ?? '')))
+            );
+
+            $isEligibleRole = in_array($canonicalRole, $eligibleSystemAndStructural, true)
+                || ($resolvedFromRowOrMaster !== null);
+
+            if (!$targetAcc) {
+                // Never create new accounts for non-leadership/non-secretary rows (e.g. Staf, Operator, Leader, Gol 4 Non Kasie non-secretary)
+                if (!$isEligibleRole) {
+                    continue;
+                }
+                // From Master Karyawan upload (non-Manajemen Akun), only create new account when employee qualifies structurally (already handled) or has explicit password
+                if (!$isManajemenAkunImport && !$resolvedFromRowOrMaster && !$hasExplicitPw) {
+                    continue;
+                }
+
+                $role = in_array($canonicalRole, $eligibleSystemAndStructural, true)
+                    ? $canonicalRole
+                    : ($resolvedFromRowOrMaster['role'] ?? 'foreman');
                 if ($role === 'superadmin' && !$actor->isSuperadmin()) {
                     $role = 'admin';
-                } elseif (!$hasExplicitRole && $empRow) {
-                    $pos = \App\Services\AccountSyncService::resolveLeadershipRole(
-                        (string)($empRow->jabatan ?? ''),
-                        (string)($empRow->kj ?? ''),
-                        (string)($empRow->sub_gol ?? ''),
-                        (string)($empRow->golongan ?? '')
-                    );
-                    $role = $pos['role'] ?? ((string)($empRow->jabatan ?? 'STAFF'));
                 }
 
                 $nama = $hasExplicitNama ? trim((string)$ov['nama']) : (trim((string)($empRow->nama_lengkap ?? '')) ?: ('User ' . $nrp));
                 $email = $hasExplicitEmail
-                    ? strtolower(trim((string)$ov['email']))
-                    : \App\Services\AccountSyncService::generateAccountEmail($nrp, strtoupper($role));
-                if (User::where('email', $email)->exists()) {
-                    $email = strtolower($nrp . '.' . time() . '@musashi.id');
+                    ? $cleanOvEmail
+                    : \App\Services\AccountSyncService::generateAccountEmail($nrp, $resolvedFromRowOrMaster['label'] ?? strtoupper($role));
+                if (User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($email)])->exists()) {
+                    $email = \App\Services\AccountSyncService::generateAccountEmail($nrp, $resolvedFromRowOrMaster['label'] ?? strtoupper($role));
+                    if (User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($email)])->exists()) {
+                        $email = strtolower($nrp . '.akun@musashi.id');
+                    }
                 }
                 $pwPlain = $hasExplicitPw
                     ? trim((string)$ov['password'])
@@ -2065,7 +2173,7 @@ class KaryawanController extends Controller
                 $dirty = false;
                 $pwChanged = false;
 
-                if ($hasExplicitPw) {
+                if ($hasExplicitPw && ($isManajemenAkunImport || empty($targetAcc->password))) {
                     $newPw = trim((string)$ov['password']);
                     if ($targetAcc->password !== $newPw || !\Illuminate\Support\Facades\Hash::check($newPw, (string)$targetAcc->password_hash)) {
                         $targetAcc->password = $newPw;
@@ -2075,15 +2183,16 @@ class KaryawanController extends Controller
                     }
                 }
 
-                if ($hasExplicitEmail) {
-                    $newEmail = strtolower(trim((string)$ov['email']));
-                    if ($targetAcc->email !== $newEmail && !User::where('email', $newEmail)->where('id', '!=', $targetAcc->id)->exists()) {
-                        $targetAcc->email = $newEmail;
+                $curEmailValid = \App\Services\AccountSyncService::normalizeValidEmail($targetAcc->email ?? '');
+                if ($hasExplicitEmail && ($isManajemenAkunImport || $curEmailValid === '')) {
+                    if ($targetAcc->email !== $cleanOvEmail && !User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($cleanOvEmail)])->where('id', '!=', $targetAcc->id)->exists()) {
+                        $targetAcc->email = $cleanOvEmail;
                         $dirty = true;
                     }
                 }
 
-                if ($hasExplicitNama) {
+                $curNama = trim((string)($targetAcc->nama ?? ''));
+                if ($hasExplicitNama && ($isManajemenAkunImport || $curNama === '' || str_starts_with($curNama, 'User '))) {
                     $newNama = trim((string)$ov['nama']);
                     if ($newNama !== '' && $targetAcc->nama !== $newNama) {
                         $targetAcc->nama = $newNama;
@@ -2091,24 +2200,27 @@ class KaryawanController extends Controller
                     }
                 }
 
-                if ($hasExplicitRole) {
-                    $newRole = trim((string)$ov['role']);
-                    if ($newRole !== '' && !($newRole === 'superadmin' && !$actor->isSuperadmin()) && $targetAcc->role !== $newRole) {
-                        $targetAcc->role = $newRole;
+                if ($hasExplicitRole && $isManajemenAkunImport && in_array($canonicalRole, $eligibleSystemAndStructural, true)) {
+                    if (!($canonicalRole === 'superadmin' && !$actor->isSuperadmin()) && $targetAcc->role !== $canonicalRole) {
+                        $targetAcc->role = $canonicalRole;
                         $dirty = true;
                     }
                 }
 
                 $newDiv = trim((string)($ov['division'] ?? ''));
-                if ($newDiv !== '' && strtoupper($newDiv) !== 'ALL' && $targetAcc->divisi !== $newDiv) {
-                    $targetAcc->divisi = $newDiv;
-                    $dirty = true;
+                if ($newDiv !== '' && strtoupper($newDiv) !== 'ALL' && ($isManajemenAkunImport || empty($targetAcc->divisi) || $targetAcc->divisi === 'ALL' || $targetAcc->divisi === '-')) {
+                    if ($targetAcc->divisi !== $newDiv) {
+                        $targetAcc->divisi = $newDiv;
+                        $dirty = true;
+                    }
                 }
 
                 $newDept = trim((string)($ov['departemen'] ?? ''));
-                if ($newDept !== '' && strtoupper($newDept) !== 'ALL' && $targetAcc->departemen !== $newDept) {
-                    $targetAcc->departemen = $newDept;
-                    $dirty = true;
+                if ($newDept !== '' && strtoupper($newDept) !== 'ALL' && ($isManajemenAkunImport || empty($targetAcc->departemen) || $targetAcc->departemen === 'ALL' || $targetAcc->departemen === '-')) {
+                    if ($targetAcc->departemen !== $newDept) {
+                        $targetAcc->departemen = $newDept;
+                        $dirty = true;
+                    }
                 }
 
                 if ($dirty) {
@@ -2121,17 +2233,28 @@ class KaryawanController extends Controller
                         $passwordsUpdated++;
                     }
                 }
+
+                // Jika di Manajemen Akun email/nama sudah terisi dan di Master Karyawan masih kosong/'-', lengkapi Master Karyawan
+                if ($empRow && !$targetAcc->isAdmin() && !$targetAcc->isSuperadmin()) {
+                    $finalValidEmail = \App\Services\AccountSyncService::normalizeValidEmail($targetAcc->email ?? '');
+                    $empCurEmail = \App\Services\AccountSyncService::normalizeValidEmail($empRow->email ?? '');
+                    if ($finalValidEmail !== '' && ($isManajemenAkunImport || $empCurEmail === '')) {
+                        DB::table('karyawan')->where('nrp', $empRow->nrp)->update(['email' => $finalValidEmail]);
+                    }
+                }
             }
 
             if ($targetAcc) {
                 $finalNama = trim((string)$targetAcc->nama);
-                DB::table('dokumen')->where('nrp_foreman', $nrp)->update(['nama_foreman' => $finalNama]);
-                DB::table('dokumen')->where('nrp_section_head', $nrp)->update(['nama_section_head' => $finalNama]);
-                DB::table('dokumen')->where('nrp_dept_head', $nrp)->update(['nama_dept_head' => $finalNama]);
-                DB::table('dokumen')->where('nrp_div_head', $nrp)->update(['nama_div_head' => $finalNama]);
-                if (Schema::hasTable('tanda_tangan')) {
-                    DB::table('tanda_tangan')->where('nrp', $nrp)->update(['nama' => $finalNama]);
-                    DB::table('tanda_tangan')->where('user_id', $targetAcc->id)->update(['nama' => $finalNama]);
+                if (!$targetAcc->isAdmin() && !$targetAcc->isSuperadmin()) {
+                    DB::table('dokumen')->where('nrp_foreman', $nrp)->update(['nama_foreman' => $finalNama]);
+                    DB::table('dokumen')->where('nrp_section_head', $nrp)->update(['nama_section_head' => $finalNama]);
+                    DB::table('dokumen')->where('nrp_dept_head', $nrp)->update(['nama_dept_head' => $finalNama]);
+                    DB::table('dokumen')->where('nrp_div_head', $nrp)->update(['nama_div_head' => $finalNama]);
+                    if (Schema::hasTable('tanda_tangan')) {
+                        DB::table('tanda_tangan')->where('nrp', $nrp)->update(['nama' => $finalNama]);
+                        DB::table('tanda_tangan')->where('user_id', $targetAcc->id)->update(['nama' => $finalNama]);
+                    }
                 }
             }
         }

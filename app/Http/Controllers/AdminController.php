@@ -3566,14 +3566,14 @@ class AdminController extends Controller
             'code_bagian' => trim($validated['code_bagian'] ?? ($karyawan['code_bagian'] ?? '')),
             'nama_bagian' => strtoupper(trim($validated['nama_bagian'] ?? ($karyawan['nama_bagian'] ?? ''))),
             'nama_sect' => $namaSect,
-            'email' => strtolower(trim((string)($validated['email'] ?? ($karyawan['email'] ?? '')))),
+            'email' => \App\Services\AccountSyncService::normalizeValidEmail($validated['email'] ?? ($karyawan['email'] ?? '')),
             'keterangan' => trim((string)($validated['keterangan'] ?? ($karyawan['keterangan'] ?? ''))) ?: null,
         ];
 
         $this->repository->update('karyawan', 'nrp', $nrp, $updateData);
         $this->repository->clearCache('karyawan');
 
-        // Cascade updated employee name and email to app_users, supervisor fields in dokumen, and signatures
+        // Cascade updated employee name and valid email to app_users, supervisor fields in dokumen, and signatures
         $empName = $updateData['nama_lengkap'];
         $empEmail = $updateData['email'];
         $linkedUser = DB::table('app_users')->where('nrp', $nrp)->first();
@@ -3586,7 +3586,7 @@ class AdminController extends Controller
                 'ttdbarcode' => $bc,
                 'updated_at' => now(),
             ];
-            if (!empty($empEmail)) {
+            if ($empEmail !== '') {
                 $userUpdates['email'] = $empEmail;
             }
             DB::table('app_users')->where('id', $linkedUser->id)->update($userUpdates);

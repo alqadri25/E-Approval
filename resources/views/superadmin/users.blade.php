@@ -163,15 +163,9 @@
             'admin' => ['label' => 'Admin', 'count' => $counts['admin'] ?? 0, 'sub' => 'Admin Penilaian', 'code' => 'ADM'],
             'foreman' => ['label' => 'Foreman', 'count' => $counts['foreman'] ?? 0, 'sub' => 'Penilai Tingkat 1', 'code' => 'FRM'],
             'section_head' => ['label' => 'Section Head', 'count' => $counts['section_head'] ?? 0, 'sub' => 'Penilai Tingkat 2', 'code' => 'SH'],
-            'dept_head' => ['label' => 'Dept. Head', 'count' => $counts['dept_head'] ?? 0, 'sub' => 'Penilai Tingkat 3', 'code' => 'DH'],
+            'dept_head' => ['label' => 'Dept. Head', 'count' => $counts['dept_head'] ?? 0, 'sub' => 'Penilai 3 & Secretary', 'code' => 'DH'],
             'div_head' => ['label' => 'Div. Head', 'count' => $counts['div_head'] ?? 0, 'sub' => 'Penilai Final Divisi', 'code' => 'DIV'],
         ];
-        if (!empty($counts['gol_4_non_kasie'])) {
-            $tabs['gol_4_non_kasie'] = ['label' => 'Gol 4 Non Kasie', 'count' => $counts['gol_4_non_kasie'], 'sub' => 'KJ 5 Keatas', 'code' => 'G4'];
-        }
-        if (!empty($counts['staff'])) {
-            $tabs['staff'] = ['label' => 'Staf / Posisi', 'count' => $counts['staff'], 'sub' => 'Posisi Staf', 'code' => 'STF'];
-        }
         $currentRoute = request()->routeIs('admin.*') ? 'admin.users' : 'superadmin.users';
         $isAdminRoute = request()->routeIs('admin.*') || str_starts_with(request()->path(), 'admin');
         $storeRoute = $isAdminRoute ? route('admin.users.store') : route('superadmin.users.store');
@@ -226,14 +220,8 @@
                 <option value="admin" {{ $activeRole === 'admin' ? 'selected' : '' }}>Admin</option>
                 <option value="foreman" {{ $activeRole === 'foreman' ? 'selected' : '' }}>Foreman</option>
                 <option value="section_head" {{ $activeRole === 'section_head' ? 'selected' : '' }}>Section Head</option>
-                <option value="dept_head" {{ $activeRole === 'dept_head' ? 'selected' : '' }}>Dept. Head</option>
+                <option value="dept_head" {{ $activeRole === 'dept_head' ? 'selected' : '' }}>Dept. Head / Secretary</option>
                 <option value="div_head" {{ $activeRole === 'div_head' ? 'selected' : '' }}>Div. Head</option>
-                @if(!empty($counts['gol_4_non_kasie']))
-                    <option value="gol_4_non_kasie" {{ $activeRole === 'gol_4_non_kasie' ? 'selected' : '' }}>Gol 4 Non Kasie</option>
-                @endif
-                @if(!empty($counts['staff']))
-                    <option value="staff" {{ in_array($activeRole, ['staff', 'staf']) ? 'selected' : '' }}>Staf / Posisi</option>
-                @endif
             </select>
 
             <!-- Filter Status -->
@@ -671,6 +659,7 @@
             </div>
             <form action="{{ route('karyawan.import') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4" x-data="{ isUploading: false }" @submit="isUploading = true">
                 @csrf
+                <input type="hidden" name="import_source" value="manajemen_akun">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1.5">Pilih File Excel / CSV (.XLSX / .CSV)</label>
                     <input type="file" name="sheet_file" accept=".xlsx, .csv, .txt" required
@@ -695,8 +684,8 @@
                     </div>
                     <ul class="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
                         <li><strong>Update Email &amp; Password Massal</strong>: Jika kolom <code>EMAIL</code> / <code>PASSWORD</code> diisi per <code>NRP</code>, password dan email akun akan langsung diperbarui dan disinkronkan ke Manajemen Akun &amp; Google Spreadsheet.</li>
+                        <li><strong>Khusus Akun Berwenang</strong>: Hanya posisi <code>FOREMAN</code>, <code>SECTION HEAD</code>, <code>DEPT HEAD</code>, <code>DIV HEAD</code>, <code>SECRETARY (KJ &gt; 5)</code>, <code>ADMIN</code>, &amp; <code>SUPER ADMIN</code> yang memiliki akun. <code>Gol 4 Non Kasie</code> (selain Secretary) dan <code>Staf / Operator</code> tidak dibuatkan akun.</li>
                         <li><strong>Khusus Admin &amp; Super Admin</strong>: Baris dengan role <code>admin</code> / <code>superadmin</code> hanya disimpan di Manajemen Akun (<code>users</code>), tidak masuk Data Karyawan.</li>
-                        <li><strong>Akun Otomatis</strong>: Dibuat untuk posisi <code>FOREMAN</code>, <code>SECTION HEAD</code>, <code>DEPT HEAD</code>, dan <code>DIV HEAD</code>.</li>
                         <li><strong>Format Default (jika Password kosong)</strong>: <code>NRP@Musashi{TahunMasuk}</code> (Contoh: <code>9@Musashi96</code>, <code>16353@Musashi23</code>).</li>
                     </ul>
                 </div>
