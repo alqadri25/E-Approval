@@ -179,11 +179,11 @@
 
             @if($canEditSectionHead && !$isTanpaForemanStd && $subFormVariant !== 'karyawan_gol4')
             <button type="button" @click="copyForemanScores()" class="min-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 shadow-sm transition-all whitespace-nowrap flex-shrink-0" title="Salin semua skor sebagai acuan dasar (dapat Anda modifikasi)">
-                <span>📋</span> {{ $isGol4Up ? 'Sama dg Mandiri' : 'Sama dg Foreman' }}
+                <span>📋</span> {{ ($rolePrefix === 'depthead' || Auth::user()?->isDepartmentHead() || $subFormVariant === 'section_head') ? 'Sama dg Section Head' : 'Sama dg Foreman' }}
             </button>
             @elseif($canEditDeptHead && $subFormVariant !== 'dept_and_div' && $subFormVariant !== 'div_head' && $subFormVariant !== 'direct_div_subordinate')
             <button type="button" @click="copySectionHeadScores()" class="min-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 shadow-sm transition-all whitespace-nowrap flex-shrink-0" title="Salin semua skor sebagai acuan dasar (dapat Anda modifikasi)">
-                <span>📋</span> {{ $subFormVariant === 'karyawan_gol4' ? 'Sama dg Section Head' : ($isGol4Up ? 'Sama dg Dept Head' : 'Sama dg Section Head') }}
+                <span>📋</span> {{ ($rolePrefix === 'divhead' || Auth::user()?->isDivisionHead() || in_array($subFormVariant, ['dept_head', 'section_head'], true)) ? 'Sama dg Dept Head' : 'Sama dg Section Head' }}
             </button>
             @elseif($canEditDivHead && $subFormVariant !== 'div_head' && $subFormVariant !== 'direct_div_subordinate')
             <button type="button" @click="copyDeptHeadScores()" class="min-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 shadow-sm transition-all whitespace-nowrap flex-shrink-0" title="Salin semua skor Dept Head sebagai acuan dasar (dapat Anda modifikasi)">
