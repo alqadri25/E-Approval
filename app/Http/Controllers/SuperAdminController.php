@@ -312,8 +312,8 @@ class SuperAdminController extends Controller
         }
 
         $karyawanList = DB::table('karyawan')->get();
-        $allDivisions = $karyawanList->pluck('division')->filter(fn($d) => !empty($d) && $d !== '-')->unique()->values()->toArray();
-        $allDepartments = $karyawanList->pluck('departemen')->filter(fn($d) => !empty($d) && $d !== '-')->unique()->values()->toArray();
+        $allDivisions = $karyawanList->pluck('division')->merge($allUsers->pluck('divisi'))->filter(fn($d) => !empty($d) && $d !== '-')->unique()->values()->toArray();
+        $allDepartments = $karyawanList->pluck('departemen')->merge($allUsers->pluck('departemen'))->filter(fn($d) => !empty($d) && $d !== '-')->unique()->values()->toArray();
 
         $divisiOptions = array_values(array_unique(array_merge(['ALL'], $allDivisions)));
         $departemenOptions = array_values(array_unique(array_merge(['ALL', 'PROD 1', 'PROD 2', 'PROD 3', 'PROD 4', 'PROD 5', 'HR & IR', 'GA', 'IT'], $allDepartments)));
@@ -326,35 +326,53 @@ class SuperAdminController extends Controller
 
             $div = trim((string)($k->division ?? ''));
             if ($div === '' || $div === '-') {
-                $div = $deptToDivMap[trim((string)($k->departemen ?? ''))] ?? '-';
+                $div = $deptToDivMap[trim((string)($k->departemen ?? ''))] ?? 'ALL';
             }
             $dept = trim((string)($k->departemen ?? ''));
-            if ($dept === '-') $dept = '';
+            if ($dept === '-' || $dept === '') {
+                $dept = 'ALL';
+            }
 
             $posInfo = \App\Services\AccountSyncService::resolveLeadershipRole($k->jabatan ?? '', $k->kj ?? '', $k->sub_gol ?? '', $k->golongan ?? '');
             $role = $posInfo['role'] ?? ($k->jabatan ?? 'STAFF');
             $posLabel = $posInfo['label'] ?? 'STAFF';
-            $email = \App\Services\AccountSyncService::generateAccountEmail($cleanNrp, $posLabel);
+            $email = !empty($k->email) ? strtolower(trim((string)$k->email)) : \App\Services\AccountSyncService::generateAccountEmail($cleanNrp, $posLabel);
             $password = \App\Services\AccountSyncService::generateAccountPassword($cleanNrp, $k->tgl_masuk ?? null);
+            $namaEmp = trim((string)$k->nama_lengkap);
 
             $uMatch = $existingUsersByNrp->get($cleanNrp);
             if ($uMatch) {
+                if (!empty($uMatch->email)) {
+                    $email = strtolower(trim((string)$uMatch->email));
+                }
                 if (!empty($uMatch->password)) {
                     $password = $uMatch->password;
                 }
                 if (!empty($uMatch->nama)) {
-                    $k->nama_lengkap = $uMatch->nama;
+                    $namaEmp = trim((string)$uMatch->nama);
+                }
+                if (!empty($uMatch->role)) {
+                    $role = $uMatch->role;
+                }
+                $uDiv = trim((string)($uMatch->divisi ?? ''));
+                if ($uDiv !== '' && $uDiv !== '-' && strtoupper($uDiv) !== 'ALL') {
+                    $div = $uDiv;
+                }
+                $uDept = trim((string)($uMatch->departemen ?? ''));
+                if ($uDept !== '' && $uDept !== '-' && strtoupper($uDept) !== 'ALL') {
+                    $dept = $uDept;
                 }
             }
 
             $karyawanLookupMap[$cleanNrp] = [
                 'nrp' => $cleanNrp,
-                'nama' => trim((string)$k->nama_lengkap),
+                'nama' => $namaEmp,
                 'division' => $div,
                 'departemen' => $dept,
                 'role' => $role,
                 'email' => $email,
                 'password' => $password,
+                'has_account' => (bool)$uMatch,
             ];
         }
 
@@ -419,7 +437,7 @@ class SuperAdminController extends Controller
     }
 
     /**
-     * Store new User
+     * Store new User (or update existing account by NRP) and sync to Master Karyawan & Google Spreadsheet
      */
     public function storeUser(Request $request)
     {
@@ -433,9 +451,24 @@ class SuperAdminController extends Controller
             return redirect()->back()->with('error', 'Admin tidak memiliki wewenang membuat akun Super Admin.');
         }
 
+        $cleanNrp = trim((string)$request->input('nrp', ''));
+        $existingByNrp = $cleanNrp !== '' ? User::where('nrp', $cleanNrp)->first() : null;
+
+        if ($existingByNrp && !$currentUser->isSuperadmin() && $existingByNrp->isSuperadmin()) {
+            return redirect()->back()->with('error', 'Admin tidak memiliki wewenang mengubah akun Super Admin.');
+        }
+
+        $cleanEmail = strtolower(trim((string)$request->input('email', '')));
+        $request->merge(['email' => $cleanEmail]);
+
+        $emailUniqueRule = \Illuminate\Validation\Rule::unique('app_users', 'email');
+        if ($existingByNrp) {
+            $emailUniqueRule->ignore($existingByNrp->id);
+        }
+
         $validator = Validator::make($request->all(), [
             'nama' => 'required|string|max:150',
-            'email' => 'required|email|unique:app_users,email',
+            'email' => ['required', 'email', $emailUniqueRule],
             'password' => 'required|string|min:6',
             'role' => 'required|string',
             'nrp' => 'nullable|string|max:50',
@@ -447,37 +480,52 @@ class SuperAdminController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        $rawPassword = $request->input('password');
-        $barcodeData = User::generateBarcodeDataUri($request->input('nrp') ?: '-', $request->input('nama'), $request->input('role'));
-        $newUser = User::create([
-            'nama' => trim($request->input('nama')),
-            'email' => trim($request->input('email')),
-            'password' => $rawPassword,
-            'password_hash' => Hash::make($rawPassword),
-            'role' => $request->input('role'),
-            'nrp' => trim($request->input('nrp', '')) ?: null,
-            'departemen' => trim($request->input('departemen', 'ALL')),
-            'divisi' => trim($request->input('divisi', 'ALL')),
-            'aktif' => $request->boolean('aktif', true) ? 1 : 0,
-            'barcodettd' => $barcodeData,
-            'ttdbarcode' => $barcodeData,
-        ]);
+        $cleanNama = trim((string)$request->input('nama'));
+        $rawPassword = (string)$request->input('password');
+        $cleanRole = (string)$request->input('role');
+        $cleanDept = trim((string)$request->input('departemen', 'ALL')) ?: 'ALL';
+        $cleanDiv = trim((string)$request->input('divisi', 'ALL')) ?: 'ALL';
+        $barcodeData = User::generateBarcodeDataUri($cleanNrp ?: '-', $cleanNama, $cleanRole);
 
-        try {
-            \App\Services\GoogleSyncService::syncUserUpsertRow($newUser);
-        } catch (\Throwable $e) {}
+        if ($existingByNrp) {
+            $existingByNrp->nama = $cleanNama;
+            $existingByNrp->email = $cleanEmail;
+            $existingByNrp->password = $rawPassword;
+            $existingByNrp->password_hash = Hash::make($rawPassword);
+            $existingByNrp->role = $cleanRole;
+            $existingByNrp->nrp = $cleanNrp ?: null;
+            $existingByNrp->departemen = $cleanDept;
+            $existingByNrp->divisi = $cleanDiv;
+            $existingByNrp->aktif = $request->boolean('aktif', true) ? 1 : 0;
+            $existingByNrp->barcodettd = $barcodeData;
+            $existingByNrp->ttdbarcode = $barcodeData;
+            $existingByNrp->save();
+            $savedUser = $existingByNrp;
+            $actionVerb = 'disimpan & diperbarui';
+        } else {
+            $savedUser = User::create([
+                'nama' => $cleanNama,
+                'email' => $cleanEmail,
+                'password' => $rawPassword,
+                'password_hash' => Hash::make($rawPassword),
+                'role' => $cleanRole,
+                'nrp' => $cleanNrp ?: null,
+                'departemen' => $cleanDept,
+                'divisi' => $cleanDiv,
+                'aktif' => $request->boolean('aktif', true) ? 1 : 0,
+                'barcodettd' => $barcodeData,
+                'ttdbarcode' => $barcodeData,
+            ]);
+            $actionVerb = 'ditambahkan';
+        }
 
-        try {
-            app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
-        } catch (\Throwable $e) {}
-        Cache::forget('sheet_all_users');
-        Cache::forget('last_sheet_users_pull_time');
+        $this->syncUserToMasterAndSpreadsheet($savedUser, null, true);
 
-        return redirect()->back()->with('success', "User '{$request->input('nama')}' berhasil ditambahkan ke dalam sistem!");
+        return redirect()->back()->with('success', "Akun '{$savedUser->nama}'" . ($cleanNrp !== '' ? " (NRP: {$cleanNrp})" : '') . " berhasil {$actionVerb} serta disinkronkan ke Master Karyawan dan Spreadsheet!");
     }
 
     /**
-     * Update existing user
+     * Update existing user and sync changes across app_users, Master Karyawan, Dokumen, & Spreadsheet
      */
     public function updateUser(Request $request, $id)
     {
@@ -493,11 +541,25 @@ class SuperAdminController extends Controller
             return redirect()->back()->with('error', 'Admin tidak memiliki wewenang mengubah akun Super Admin.');
         }
 
+        if (!$currentUser->isSuperadmin() && $request->input('role') === 'superadmin') {
+            return redirect()->back()->with('error', 'Admin tidak memiliki wewenang mengubah role menjadi Super Admin.');
+        }
+
+        $cleanEmail = strtolower(trim((string)$request->input('email', '')));
+        $cleanNrp = trim((string)$request->input('nrp', ''));
+        $request->merge(['email' => $cleanEmail, 'nrp' => $cleanNrp ?: null]);
+
+        $nrpRules = ['nullable', 'string', 'max:50'];
+        if ($cleanNrp !== '') {
+            $nrpRules[] = \Illuminate\Validation\Rule::unique('app_users', 'nrp')->ignore($targetUser->id);
+        }
+
         $validator = Validator::make($request->all(), [
             'nama' => 'required|string|max:150',
-            'email' => 'required|email|unique:app_users,email,' . $id,
+            'email' => ['required', 'email', \Illuminate\Validation\Rule::unique('app_users', 'email')->ignore($targetUser->id)],
+            'password' => 'nullable|string|min:6',
             'role' => 'required|string',
-            'nrp' => 'nullable|string|max:50',
+            'nrp' => $nrpRules,
             'departemen' => 'nullable|string|max:100',
             'divisi' => 'nullable|string|max:100',
         ]);
@@ -506,17 +568,18 @@ class SuperAdminController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        $newNama = trim($request->input('nama'));
+        $oldNrp = trim((string)($targetUser->nrp ?? ''));
+        $newNama = trim((string)$request->input('nama'));
         $targetUser->nama = $newNama;
-        $targetUser->email = trim($request->input('email'));
-        $targetUser->role = $request->input('role');
-        $targetUser->nrp = trim($request->input('nrp', '')) ?: null;
-        $targetUser->departemen = trim($request->input('departemen', 'ALL'));
+        $targetUser->email = $cleanEmail;
+        $targetUser->role = (string)$request->input('role');
+        $targetUser->nrp = $cleanNrp !== '' ? $cleanNrp : null;
+        $targetUser->departemen = trim((string)$request->input('departemen', 'ALL')) ?: 'ALL';
         if ($request->has('divisi')) {
-            $targetUser->divisi = trim($request->input('divisi', 'ALL'));
+            $targetUser->divisi = trim((string)$request->input('divisi', 'ALL')) ?: 'ALL';
         }
         if ($request->filled('password')) {
-            $rawPassword = $request->input('password');
+            $rawPassword = (string)$request->input('password');
             $targetUser->password = $rawPassword;
             $targetUser->password_hash = Hash::make($rawPassword);
         }
@@ -525,36 +588,75 @@ class SuperAdminController extends Controller
         $targetUser->ttdbarcode = $barcodeData;
         $targetUser->save();
 
+        $this->syncUserToMasterAndSpreadsheet($targetUser, $oldNrp, true);
+
+        return redirect()->back()->with('success', "Data user '{$targetUser->nama}' berhasil diperbarui dan disinkronkan ke Master Karyawan & Spreadsheet.");
+    }
+
+    /**
+     * Synchronize created/updated user account to Master Karyawan, Dokumen, Tanda Tangan, Caches, and Google Spreadsheet
+     */
+    private function syncUserToMasterAndSpreadsheet(User $targetUser, ?string $oldNrp = null, bool $createKaryawanIfMissing = true): void
+    {
         try {
             \App\Services\GoogleSyncService::syncUserUpsertRow($targetUser);
         } catch (\Throwable $e) {}
 
-        $tablesToSync = [];
+        $tablesToSync = ['users'];
+        $cleanNrp = trim((string)($targetUser->nrp ?? ''));
+        $newNama = trim((string)$targetUser->nama);
+        $newEmail = strtolower(trim((string)$targetUser->email));
+        $newDept = trim((string)($targetUser->departemen ?? ''));
+        $newDiv = trim((string)($targetUser->divisi ?? ''));
 
-        if (!empty($targetUser->nrp)) {
-            $cleanNrp = (string)$targetUser->nrp;
+        if ($cleanNrp !== '') {
             try {
-                $karyawanUpdates = [
-                    'nama_lengkap' => $newNama,
-                    'updated_at' => now(),
-                ];
-                if ($targetUser->departemen !== 'ALL' && $targetUser->departemen !== '') {
-                    $karyawanUpdates['departemen'] = $targetUser->departemen;
+                $existingKaryawan = DB::table('karyawan')->where('nrp', $cleanNrp)->first();
+                if ($existingKaryawan) {
+                    $karyawanUpdates = [
+                        'nama_lengkap' => $newNama,
+                        'email' => $newEmail,
+                        'updated_at' => now(),
+                    ];
+                    if ($newDept !== '' && strtoupper($newDept) !== 'ALL') {
+                        $karyawanUpdates['departemen'] = $newDept;
+                    }
+                    if ($newDiv !== '' && strtoupper($newDiv) !== 'ALL') {
+                        $karyawanUpdates['division'] = $newDiv;
+                    }
+                    DB::table('karyawan')->where('nrp', $cleanNrp)->update($karyawanUpdates);
+                    $tablesToSync[] = 'karyawan';
+                } elseif ($createKaryawanIfMissing && !$targetUser->isAdmin() && !$targetUser->isSuperadmin()) {
+                    $defaults = $this->resolveKaryawanDefaultsFromRole((string)$targetUser->role);
+                    $levelForm = \App\Http\Controllers\PenilaianController::determineLevelForm([
+                        'jabatan' => $defaults['jabatan'],
+                        'kj' => $defaults['kj'],
+                        'golongan' => $defaults['golongan'],
+                    ]);
+                    DB::table('karyawan')->insert([
+                        'nrp' => $cleanNrp,
+                        'nama_lengkap' => $newNama,
+                        'email' => $newEmail,
+                        'jabatan' => $defaults['jabatan'],
+                        'golongan' => $defaults['golongan'],
+                        'kj' => $defaults['kj'],
+                        'level_form' => $levelForm,
+                        'departemen' => ($newDept !== '' && strtoupper($newDept) !== 'ALL') ? $newDept : 'ALL',
+                        'division' => ($newDiv !== '' && strtoupper($newDiv) !== 'ALL') ? $newDiv : 'ALL',
+                        'tgl_masuk' => date('d-M-y'),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                    $tablesToSync[] = 'karyawan';
                 }
-                $newDivisi = trim($request->input('divisi', ''));
-                if ($newDivisi !== '' && $newDivisi !== 'ALL') {
-                    $karyawanUpdates['division'] = $newDivisi;
-                }
-                if (!empty($targetUser->email)) {
-                    $karyawanUpdates['email'] = $targetUser->email;
-                }
-                DB::table('karyawan')->where('nrp', $cleanNrp)->update($karyawanUpdates);
-                $tablesToSync[] = 'karyawan';
 
-                DB::table('dokumen')->where('nrp_foreman', $cleanNrp)->update(['nama_foreman' => $newNama]);
-                DB::table('dokumen')->where('nrp_section_head', $cleanNrp)->update(['nama_section_head' => $newNama]);
-                DB::table('dokumen')->where('nrp_dept_head', $cleanNrp)->update(['nama_dept_head' => $newNama]);
-                DB::table('dokumen')->where('nrp_div_head', $cleanNrp)->update(['nama_div_head' => $newNama]);
+                $nrpMatches = array_values(array_unique(array_filter([$cleanNrp, $oldNrp ? trim($oldNrp) : ''])));
+                foreach ($nrpMatches as $matchNrp) {
+                    DB::table('dokumen')->where('nrp_foreman', $matchNrp)->update(['nama_foreman' => $newNama]);
+                    DB::table('dokumen')->where('nrp_section_head', $matchNrp)->update(['nama_section_head' => $newNama]);
+                    DB::table('dokumen')->where('nrp_dept_head', $matchNrp)->update(['nama_dept_head' => $newNama]);
+                    DB::table('dokumen')->where('nrp_div_head', $matchNrp)->update(['nama_div_head' => $newNama]);
+                }
                 $tablesToSync[] = 'dokumen';
 
                 if (Schema::hasTable('tanda_tangan')) {
@@ -562,24 +664,44 @@ class SuperAdminController extends Controller
                     DB::table('tanda_tangan')->where('user_id', $targetUser->id)->update(['nama' => $newNama]);
                     $tablesToSync[] = 'tanda_tangan';
                 }
-            } catch (\Throwable $e) {}
+
+                \App\Services\GoogleSyncService::syncEmployeeRowAsync('upsert', $cleanNrp);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('User-to-Master sync notice: ' . $e->getMessage());
+            }
         }
 
         try {
-            app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
-            app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('karyawan');
-            app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('dokumen');
+            $repo = app(\App\Contracts\SheetRepositoryInterface::class);
+            $repo->clearCache('users');
+            $repo->clearCache('karyawan');
+            $repo->clearCache('dokumen');
         } catch (\Throwable $e) {}
         Cache::forget('sheet_all_users');
         Cache::forget('sheet_all_karyawan');
         Cache::forget('sheet_all_dokumen');
         Cache::forget('last_sheet_users_pull_time');
 
-        if (!empty($tablesToSync)) {
+        try {
             \App\Services\GoogleSyncService::syncTablesAsync(array_unique($tablesToSync));
-        }
+        } catch (\Throwable $e) {}
+    }
 
-        return redirect()->back()->with('success', "Data user '{$targetUser->nama}' berhasil diperbarui.");
+    /**
+     * Map user account role to Master Karyawan position defaults when creating a new NRP entry
+     */
+    private function resolveKaryawanDefaultsFromRole(string $role): array
+    {
+        $r = strtolower(trim($role));
+        return match ($r) {
+            'division_head', 'div_head' => ['jabatan' => 'DIVISION HEAD', 'golongan' => 'GOLONGAN V', 'kj' => 'KJ 7'],
+            'department_head', 'dept_head' => ['jabatan' => 'DEPARTMENT HEAD', 'golongan' => 'GOLONGAN IV', 'kj' => 'KJ 6'],
+            'section_head' => ['jabatan' => 'SECTION HEAD', 'golongan' => 'GOLONGAN IV', 'kj' => 'KJ 6'],
+            'foreman', 'ketua' => ['jabatan' => 'FOREMAN', 'golongan' => 'GOLONGAN III', 'kj' => 'KJ 5'],
+            'gol 4 non kasie', 'gol_4_non_kasie' => ['jabatan' => 'GOL 4 NON KASIE', 'golongan' => 'GOLONGAN IV', 'kj' => 'KJ 5'],
+            'senior staff' => ['jabatan' => 'SENIOR STAFF', 'golongan' => 'GOLONGAN IV', 'kj' => 'KJ 5'],
+            default => ['jabatan' => strtoupper(trim($role)) ?: 'STAFF', 'golongan' => 'GOLONGAN II', 'kj' => 'KJ 3'],
+        };
     }
 
     /**

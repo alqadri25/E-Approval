@@ -206,6 +206,8 @@ class AccountSyncService
 
         $rawDept = trim((string)($emp->departemen ?? ''));
         $dept = ($rawDept !== '' && $rawDept !== '-') ? $rawDept : (trim((string)($emp->division ?? '')) ?: 'ALL');
+        $rawDiv = trim((string)($emp->division ?? ''));
+        $divisi = ($rawDiv !== '' && $rawDiv !== '-') ? $rawDiv : 'ALL';
 
         $existingUser = User::where('nrp', $cleanNrp)->first()
             ?? User::where('email', $email)->first();
@@ -227,7 +229,14 @@ class AccountSyncService
                 $existingUser->departemen = $dept;
                 $dirty = true;
             }
-            if ($existingUser->email !== $email) {
+            if ((empty($existingUser->divisi) || strtoupper(trim((string)$existingUser->divisi)) === 'ALL' || $existingUser->divisi === '-') && $divisi !== 'ALL') {
+                $existingUser->divisi = $divisi;
+                $dirty = true;
+            }
+            if ($empEmail !== '' && $existingUser->email !== $empEmail) {
+                $existingUser->email = $empEmail;
+                $dirty = true;
+            } elseif (empty($existingUser->email)) {
                 $existingUser->email = $email;
                 $dirty = true;
             }
@@ -262,6 +271,7 @@ class AccountSyncService
                 'password_hash' => Hash::make($passwordPlain),
                 'role' => $role,
                 'nrp' => $cleanNrp,
+                'divisi' => $divisi,
                 'departemen' => $dept,
                 'aktif' => 1,
                 'barcodettd' => $barcodeData,
@@ -415,6 +425,8 @@ class AccountSyncService
 
                 $rawDept = trim((string)($emp->departemen ?? ''));
                 $dept = ($rawDept !== '' && $rawDept !== '-') ? $rawDept : (trim((string)($emp->division ?? '')) ?: 'ALL');
+                $rawDiv = trim((string)($emp->division ?? ''));
+                $divisi = ($rawDiv !== '' && $rawDiv !== '-') ? $rawDiv : 'ALL';
 
                 // Instant in-memory lookup
                 $lowerNrp = strtolower($nrp);
@@ -435,7 +447,14 @@ class AccountSyncService
                         $existingUser->departemen = $dept;
                         $dirty = true;
                     }
-                    if ($existingUser->email !== $email) {
+                    if ((empty($existingUser->divisi) || strtoupper(trim((string)$existingUser->divisi)) === 'ALL' || $existingUser->divisi === '-') && $divisi !== 'ALL') {
+                        $existingUser->divisi = $divisi;
+                        $dirty = true;
+                    }
+                    if ($empEmail !== '' && $existingUser->email !== $empEmail) {
+                        $existingUser->email = $empEmail;
+                        $dirty = true;
+                    } elseif (empty($existingUser->email)) {
                         $existingUser->email = $email;
                         $dirty = true;
                     }
@@ -467,8 +486,8 @@ class AccountSyncService
                         'nrp' => $nrp,
                         'nama' => $nama,
                         'role' => $role,
-                        'email' => $email,
-                        'password' => $passwordPlain,
+                        'email' => $existingUser->email,
+                        'password' => $existingUser->password ?: $passwordPlain,
                     ];
                 } else {
                     $barcodeData = User::generateBarcodeDataUri($nrp, $nama, $role);
@@ -479,6 +498,7 @@ class AccountSyncService
                         'password_hash' => Hash::make($passwordPlain),
                         'role' => $role,
                         'nrp' => $nrp,
+                        'divisi' => $divisi,
                         'departemen' => $dept,
                         'aktif' => 1,
                         'barcodettd' => $barcodeData,

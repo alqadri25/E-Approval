@@ -8,28 +8,63 @@
     showUploadModal: false,
     editUser: { id: '', nama: '', email: '', password: '', role: '', nrp: '', divisi: 'ALL', departemen: 'ALL' },
     newUser: { nama: '', email: '', password: 'password123', role: 'foreman', nrp: '', divisi: 'ALL', departemen: 'ALL' },
+    nrpLookupStatus: '',
+    nrpLookupNote: '',
     karyawanMap: {{ \Illuminate\Support\Js::from($karyawanLookupMap ?? []) }},
+    openAddModal() {
+        this.newUser = { nama: '', email: '', password: 'password123', role: 'foreman', nrp: '', divisi: 'ALL', departemen: 'ALL' };
+        this.nrpLookupStatus = '';
+        this.nrpLookupNote = '';
+        this.showAddModal = true;
+    },
+    openEditModal(data) {
+        this.editUser = {
+            id: data.id || '',
+            nama: data.nama || '',
+            email: data.email || '',
+            password: data.password || '',
+            role: data.role || '',
+            nrp: data.nrp || '',
+            divisi: data.divisi || 'ALL',
+            departemen: data.departemen || 'ALL',
+        };
+        this.nrpLookupStatus = '';
+        this.nrpLookupNote = '';
+        this.showEditModal = true;
+    },
     lookupNrp(nrp) {
         if (!nrp) return null;
         let clean = String(nrp).trim();
         return this.karyawanMap[clean] || this.karyawanMap[clean.toUpperCase()] || null;
     },
     onNrpChange(target) {
-        let nrpVal = (target === 'edit' ? this.editUser.nrp : this.newUser.nrp || '').trim();
-        if (!nrpVal) return;
+        let nrpVal = String(target === 'edit' ? (this.editUser.nrp || '') : (this.newUser.nrp || '')).trim();
+        if (!nrpVal) {
+            this.nrpLookupStatus = '';
+            this.nrpLookupNote = '';
+            return;
+        }
         let found = this.lookupNrp(nrpVal);
         if (found) {
             this.applyKaryawanData(target, found);
             return;
         }
+        this.nrpLookupStatus = 'searching';
+        this.nrpLookupNote = 'Mencari NRP di Master Karyawan...';
         fetch(`/api/user-karyawan-lookup?nrp=${encodeURIComponent(nrpVal)}`)
             .then(res => res.json())
             .then(data => {
                 if (data.found && data.karyawan) {
                     this.applyKaryawanData(target, data.karyawan);
+                } else {
+                    this.nrpLookupStatus = 'new_nrp';
+                    this.nrpLookupNote = 'NRP belum ada di Master Karyawan — saat disimpan akan otomatis ditambahkan ke Akun, Master Karyawan & Google Spreadsheet.';
                 }
             })
-            .catch(() => {});
+            .catch(() => {
+                this.nrpLookupStatus = '';
+                this.nrpLookupNote = '';
+            });
     },
     applyKaryawanData(target, k) {
         let divVal = k.division || k.divisi || '';
@@ -48,6 +83,13 @@
             if (k.role) this.newUser.role = k.role;
             if (k.email) this.newUser.email = k.email;
             if (k.password) this.newUser.password = k.password;
+            if (k.has_account) {
+                this.nrpLookupStatus = 'existing_user';
+                this.nrpLookupNote = 'NRP sudah terdaftar di Akun & Master Karyawan — menyimpan akan memperbarui Email, Password & data terkait di semua database.';
+            } else {
+                this.nrpLookupStatus = 'master_only';
+                this.nrpLookupNote = 'NRP ditemukan di Master Karyawan — Email & Password siap dibuat dan disinkronkan ke Master Karyawan & Google Spreadsheet.';
+            }
         }
     }
 }">
@@ -83,7 +125,7 @@
             </button>
 
             <!-- Tambah User -->
-            <button @click="showAddModal = true" type="button" 
+            <button @click="openAddModal()" type="button" 
                     class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-[#92302e] hover:bg-slate-100 text-xs font-bold shadow-xs transition cursor-pointer">
                 <svg class="w-4 h-4 text-[#92302e]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                 <span class="sr-only">+ Tambah User</span>
@@ -91,6 +133,16 @@
             </button>
         </div>
     </div>
+
+    @if (isset($errors) && $errors->any())
+        <div class="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 text-xs font-semibold shadow-2xs">
+            <ul class="list-disc pl-4 space-y-0.5">
+                @foreach ($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
 <!-- Role Filter Metric Cards (Semua, Super Admin, Admin, Foreman, Section Head, Dept. Head, Div. Head, Gol 4 Non Kasie, Staf) - Sharp Cards Grid -->
     @php
@@ -313,17 +365,16 @@
                             <div class="inline-flex items-center justify-center gap-1.5">
                                 <!-- 1. Edit User (Pencil Icon) -->
                                 <button type="button" 
-                                        @click="
-                                            editUser.id = '{{ $u->id }}';
-                                            editUser.nama = '{{ addslashes($u->nama) }}';
-                                            editUser.email = '{{ addslashes($u->email) }}';
-                                            editUser.password = '{{ addslashes($u->password ?? '') }}';
-                                            editUser.role = '{{ $u->role }}';
-                                            editUser.nrp = '{{ addslashes($u->nrp ?? '') }}';
-                                            editUser.divisi = '{{ addslashes($u->getDivisionName()) }}';
-                                            editUser.departemen = '{{ addslashes($u->getDepartmentName()) }}';
-                                            showEditModal = true;
-                                        "
+                                        @click="openEditModal({{ \Illuminate\Support\Js::from([
+                                            'id' => $u->id,
+                                            'nama' => $u->nama,
+                                            'email' => $u->email,
+                                            'password' => $u->password ?? '',
+                                            'role' => $u->role,
+                                            'nrp' => $u->nrp ?? '',
+                                            'divisi' => $u->getDivisionName(),
+                                            'departemen' => $u->getDepartmentName(),
+                                        ]) }})"
                                         class="p-1.5 border border-slate-300 bg-white hover:bg-blue-50 hover:border-blue-400 text-slate-600 hover:text-blue-600 transition shadow-2xs cursor-pointer"
                                         title="Edit Data User">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -391,7 +442,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" class="py-8 text-center text-slate-400 border border-slate-300">
+                        <td colspan="10" class="py-8 text-center text-slate-400 border border-slate-300">
                             Tidak ditemukan user dengan kriteria filter tersebut.
                         </td>
                     </tr>
@@ -421,21 +472,15 @@
 
                 <form method="POST" action="{{ $storeRoute }}" class="space-y-4 mt-4">
                     @csrf
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
-                        <input type="text" name="nama" x-model="newUser.nama" required placeholder="Contoh: Danu Kurniawan" 
-                               class="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
-                    </div>
-
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">NRP</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">NRP <span class="text-[#92302e]">*</span></label>
                             <input type="text" name="nrp" x-model="newUser.nrp" 
                                    @input.debounce.300ms="onNrpChange('add')"
                                    @change="onNrpChange('add')"
                                    placeholder="Contoh: 1045" 
-                                   class="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
-                            <span class="text-[10px] text-slate-400 mt-0.5 block leading-tight">Ketik NRP untuk memanggil data otomatis</span>
+                                   class="w-full px-3 py-2 border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
+                            <span class="text-[10px] text-slate-500 mt-0.5 block leading-tight">Isi NRP terlebih dahulu untuk tarik/hubungkan data otomatis</span>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Role Akun / Posisi</label>
@@ -451,6 +496,23 @@
                         </div>
                     </div>
 
+                    <div x-show="nrpLookupNote" x-cloak
+                         :class="{
+                             'bg-emerald-50 border-emerald-300 text-emerald-800': nrpLookupStatus === 'master_only',
+                             'bg-blue-50 border-blue-300 text-blue-800': nrpLookupStatus === 'existing_user',
+                             'bg-amber-50 border-amber-300 text-amber-800': nrpLookupStatus === 'new_nrp',
+                             'bg-slate-50 border-slate-300 text-slate-600': nrpLookupStatus === 'searching'
+                         }"
+                         class="px-3 py-2 border text-[11px] font-semibold leading-snug"
+                         x-text="nrpLookupNote">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
+                        <input type="text" name="nama" x-model="newUser.nama" required placeholder="Contoh: Danu Kurniawan" 
+                               class="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
+                    </div>
+
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Email</label>
                         <input type="email" name="email" x-model="newUser.email" required placeholder="nama@musashi.co.id" 
@@ -458,10 +520,10 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Password Awal</label>
-                        <input type="text" name="password" x-model="newUser.password" required 
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+                        <input type="text" name="password" x-model="newUser.password" required minlength="6" placeholder="Minimal 6 karakter"
                                class="w-full px-3 py-2 border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
-                        <span class="text-[10px] text-slate-400 mt-0.5 block leading-tight">Otomatis diisi NRP@Musashi{YY} saat NRP dimasukkan</span>
+                        <span class="text-[10px] text-slate-400 mt-0.5 block leading-tight">Dapat disesuaikan per NRP. Tersinkron ke Akun, Master Karyawan &amp; Google Spreadsheet.</span>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
@@ -548,14 +610,14 @@
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
                         <div class="relative" x-data="{ showEditPw: true }">
-                            <input :type="showEditPw ? 'text' : 'password'" name="password" x-model="editUser.password" required 
+                            <input :type="showEditPw ? 'text' : 'password'" name="password" x-model="editUser.password" minlength="6" placeholder="Kosongkan jika tidak mengubah password"
                                    class="w-full px-3 py-2 pr-8 border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
                             <button type="button" @click="showEditPw = !showEditPw" class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer" title="Lihat/Sembunyikan Password">
                                 <svg x-show="!showEditPw" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                 <svg x-show="showEditPw" class="w-4 h-4 text-[#92302e]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>
                             </button>
                         </div>
-                        <span class="text-[10px] text-slate-500 mt-0.5 block leading-tight">Password saat ini. Ubah di sini untuk mengganti password.</span>
+                        <span class="text-[10px] text-slate-500 mt-0.5 block leading-tight">Password saat ini. Perubahan Nama, Email, Password, Role, NRP langsung tersinkron ke Master Karyawan &amp; Spreadsheet.</span>
                     </div>
 
                     <!-- Pisahkan Divisi dan Departemen -->
