@@ -76,7 +76,7 @@ var CONFIG_TABLES = {
     'No', 'Division', 'Target_S', 'Target_A', 'Target_B', 'Target_C', 'Target_K', 'Total_Target', 'Actual_S', 'Actual_A', 'Actual_B', 'Actual_C', 'Actual_K', 'Total_Actual', 'Total_Karyawan_07006', 'Terakhir_Update'
   ],
   'users': [
-    'id', 'nama', 'email', 'password', 'role', 'nrp', 'divisi', 'departemen', 'aktif', 'barcodettd', 'signature_path_link', 'created_at'
+    'id', 'nrp', 'nama', 'email', 'password', 'role', 'divisi', 'departemen', 'aktif', 'barcodettd', 'signature_path_link', 'created_at'
   ],
   'kuota_departemen': [
     'id', 'departemen', 'grade_s_max', 'grade_a_max', 'grade_b_max', 'grade_c_max', 'grade_k_max'
@@ -110,8 +110,9 @@ var CONFIG_TABLES = {
  */
 var COLUMN_FORMATS = {
   'users': {
-    widths: { 1: 60, 2: 220, 3: 220, 4: 160, 5: 140, 6: 90, 7: 180, 8: 70, 9: 100, 10: 280, 11: 160 },
-    alignCenter: [1, 4, 5, 6, 8, 9, 11]
+    widths: { 1: 60, 2: 95, 3: 220, 4: 220, 5: 160, 6: 140, 7: 180, 8: 110, 9: 80, 10: 280, 11: 200, 12: 160 },
+    alignCenter: [1, 2, 6, 9, 12],
+    textFormatCols: [1, 2, 5]
   },
   'karyawan': {
     widths: { 1: 90, 2: 230, 3: 90, 4: 80, 5: 80, 6: 220, 7: 110, 8: 180, 9: 180, 10: 100, 11: 110, 12: 130, 13: 120, 14: 110, 15: 110, 16: 220, 17: 180, 18: 120, 19: 190 },
@@ -870,8 +871,8 @@ function cleanupPhantomUsersInSheet() {
   var deletedCount = 0;
   for (var ur = 1; ur < uData.length; ur++) {
     var roleVal = uRoleCol !== -1 ? String(uData[ur][uRoleCol] || '').trim().toLowerCase() : '';
-    // Akun Superadmin dan Admin SELALU AMAN
-    if (roleVal === 'superadmin' || roleVal === 'admin') {
+    // Akun Superadmin, Admin, dan HR SELALU AMAN
+    if (roleVal === 'superadmin' || roleVal === 'admin' || roleVal === 'hr') {
       keptRows.push(uData[ur]);
       continue;
     }
@@ -1460,13 +1461,32 @@ function doPost(e) {
         var keyIdx = headerLower.indexOf(keyColumn);
         if (keyIdx === -1) keyIdx = 0;
 
+        var foundRowIndex = -1;
+        for (var r = 1; r < data.length; r++) {
+          if (String(data[r][keyIdx]).trim().toLowerCase() === keyValue) {
+            foundRowIndex = r + 1;
+            break;
+          }
+        }
+        var existingRow = (foundRowIndex > 0) ? data[foundRowIndex - 1] : null;
+
         var rowValues = [];
         for (var h = 0; h < headers.length; h++) {
           var hName = headers[h];
           var hNameLower = headerLower[h];
-          var val = (rowData[hName] !== undefined)
-            ? rowData[hName]
-            : ((rowData[hNameLower] !== undefined) ? rowData[hNameLower] : '');
+          var val;
+          if (rowData[hName] !== undefined) {
+            val = rowData[hName];
+          } else if (rowData[hNameLower] !== undefined) {
+            val = rowData[hNameLower];
+          } else if (sName === 'users' && hNameLower === 'signature_path_link') {
+            var altSig = rowData['ttdbarcode'] || rowData['signature_path'];
+            val = (altSig !== undefined && altSig !== '') ? altSig : (existingRow ? existingRow[h] : '');
+          } else if (existingRow && existingRow[h] !== undefined && existingRow[h] !== '') {
+            val = existingRow[h];
+          } else {
+            val = '';
+          }
 
           var hNorm = hNameLower.replace(/[^a-z]/g, '');
           if (hNorm === 'tglmasuk' || hNorm === 'startwork') {
@@ -1485,24 +1505,21 @@ function doPost(e) {
           rowValues.push(val !== null ? val : '');
         }
 
-        var foundRowIndex = -1;
-        for (var r = 1; r < data.length; r++) {
-          if (String(data[r][keyIdx]).trim().toLowerCase() === keyValue) {
-            foundRowIndex = r + 1;
-            break;
+        var targetRow = foundRowIndex > 0 ? foundRowIndex : (sh.getLastRow() + 1);
+        var cfgTable = COLUMN_FORMATS[sName];
+        if (cfgTable && cfgTable.textFormatCols) {
+          for (var tf = 0; tf < cfgTable.textFormatCols.length; tf++) {
+            var tfCol = cfgTable.textFormatCols[tf];
+            if (tfCol <= rowValues.length) {
+              sh.getRange(targetRow, tfCol).setNumberFormat('@');
+            }
           }
         }
 
-        if (foundRowIndex > 0) {
-          sh.getRange(foundRowIndex, 1, 1, rowValues.length).setValues([rowValues]);
-          updatedStats[sName] = 'updated (row ' + foundRowIndex + ')';
-        } else {
-          sh.appendRow(rowValues);
-          updatedStats[sName] = 'inserted (row ' + (sh.getLastRow()) + ')';
-        }
+        sh.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+        updatedStats[sName] = (foundRowIndex > 0 ? 'updated (row ' : 'inserted (row ') + targetRow + ')';
 
         if (sName === 'users') {
-          var targetRow = foundRowIndex > 0 ? foundRowIndex : sh.getLastRow();
           sh.setRowHeight(targetRow, 75);
         }
         formatSheetColumns(sh, sName);
@@ -1606,6 +1623,15 @@ function writeObjectsToSheet(ss, sheetName, items) {
   }
 
   if (rows.length > 0) {
+    var cfgWrite = COLUMN_FORMATS[targetName];
+    if (cfgWrite && cfgWrite.textFormatCols) {
+      for (var wtf = 0; wtf < cfgWrite.textFormatCols.length; wtf++) {
+        var wCol = cfgWrite.textFormatCols[wtf];
+        if (wCol <= headers.length) {
+          sheet.getRange(2, wCol, rows.length, 1).setNumberFormat('@');
+        }
+      }
+    }
     sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
     if (targetName === 'users') {
       try {

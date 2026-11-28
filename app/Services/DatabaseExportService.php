@@ -130,8 +130,8 @@ class DatabaseExportService
 
             case 'users':
                 $columns = [
-                    'NO', 'ID USER', 'NRP', 'NAMA', 'EMAIL',
-                    'ROLE', 'DEPARTEMEN', 'STATUS AKTIF', 'TANGGAL TERDAFTAR'
+                    'NO', 'ID USER', 'NRP', 'NAMA', 'EMAIL', 'PASSWORD',
+                    'ROLE', 'DIVISION', 'DEPARTEMEN', 'STATUS AKTIF', 'TANGGAL TERDAFTAR'
                 ];
                 $data = \App\Models\User::orderBy('id', 'asc')->get();
                 $idx = 1;
@@ -142,8 +142,10 @@ class DatabaseExportService
                         $d->nrp ?? '',
                         $d->nama ?? '',
                         $d->email ?? '',
+                        $d->password ?? '',
                         $d->role ?? '',
-                        $d->departemen ?? '',
+                        $d->getDivisionName(),
+                        $d->getDepartmentName(),
                         $d->aktif ? 'AKTIF' : 'NONAKTIF',
                         $d->created_at ?? '',
                     ];

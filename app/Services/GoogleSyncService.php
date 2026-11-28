@@ -566,7 +566,7 @@ class GoogleSyncService
 
         $karyawanData = DB::table('karyawan')->get()->toArray();
         $dokumenData = DB::table('dokumen')->get()->toArray();
-        $usersData = User::select('id', 'nama', 'email', 'role', 'nrp', 'departemen', 'aktif', 'barcodettd', 'ttdbarcode')->get()->toArray();
+        $usersData = User::select('id', 'nrp', 'nama', 'email', 'password', 'role', 'divisi', 'departemen', 'aktif', 'barcodettd', 'ttdbarcode')->get()->toArray();
         $nilaiData = Schema::hasTable('nilai') ? DB::table('nilai')->get()->toArray() : [];
         $ttdData = Schema::hasTable('tanda_tangan') ? DB::table('tanda_tangan')->get()->toArray() : [];
         $indikatorData = Schema::hasTable('indikator') ? DB::table('indikator')->get()->toArray() : [];
@@ -671,7 +671,7 @@ class GoogleSyncService
                 'aspek_kode', 'skor', 'deskripsi'
             ],
             'users' => [
-                'id', 'nama', 'email', 'password', 'role', 'nrp', 'divisi', 'departemen', 'aktif', 'barcodettd', 'ttdbarcode'
+                'id', 'nrp', 'nama', 'email', 'password', 'role', 'divisi', 'departemen', 'aktif', 'barcodettd', 'ttdbarcode'
             ],
             default => ['id', 'created_at']
         };
@@ -714,7 +714,7 @@ class GoogleSyncService
             } elseif (Schema::hasTable($localTable)) {
                 if ($localTable === 'app_users') {
                     $rows = DB::table('app_users')
-                        ->select('id', 'nama', 'email', 'password', 'role', 'nrp', 'divisi', 'departemen', 'aktif', 'barcodettd', 'ttdbarcode')
+                        ->select('id', 'nrp', 'nama', 'email', 'password', 'role', 'divisi', 'departemen', 'aktif', 'barcodettd', 'ttdbarcode')
                         ->get()
                         ->map(function ($row) {
                             $arr = (array)$row;
@@ -1000,11 +1000,11 @@ class GoogleSyncService
 
         $rowData = [
             'id' => $user->id,
+            'nrp' => $user->nrp ?: '',
             'nama' => $user->nama,
             'email' => $user->email,
             'password' => $user->password ?: '',
             'role' => $user->role,
-            'nrp' => $user->nrp ?: '',
             'divisi' => $user->getDivisionName(),
             'departemen' => $user->getDepartmentName(),
             'aktif' => $user->aktif ? 1 : 0,

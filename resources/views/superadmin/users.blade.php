@@ -257,10 +257,10 @@
                 <thead>
                     <tr class="bg-slate-100 text-slate-700 font-bold text-[11px] uppercase tracking-wider">
                         <th class="py-3 px-3 border border-slate-300 bg-slate-100 font-bold text-slate-700 text-center w-12">No</th>
+                        <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">NRP</th>
                         <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">Nama Lengkap</th>
                         <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">Email</th>
                         <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">Password</th>
-                        <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">NRP</th>
                         <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">Role / Posisi</th>
                         <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">Division</th>
                         <th class="py-3 px-3.5 border border-slate-300 bg-slate-100 font-bold text-slate-700">Department</th>
@@ -275,6 +275,11 @@
                         <!-- No -->
                         <td class="py-2.5 px-3 border border-slate-300 text-center font-bold text-slate-600 text-xs">
                             {{ $loop->iteration }}
+                        </td>
+
+                        <!-- NRP -->
+                        <td class="py-2.5 px-3.5 border border-slate-300 font-mono text-slate-700 font-semibold whitespace-nowrap">
+                            {{ $u->nrp ?? '-' }}
                         </td>
 
                         <!-- Nama -->
@@ -303,11 +308,6 @@
                                 </button>
                                 @endif
                             </div>
-                        </td>
-
-                        <!-- NRP -->
-                        <td class="py-2.5 px-3.5 border border-slate-300 font-mono text-slate-700 font-semibold whitespace-nowrap">
-                            {{ $u->nrp ?? '-' }}
                         </td>
 
                         <!-- Role / Posisi -->
@@ -680,14 +680,17 @@
                 </div>
 
                 <div class="bg-amber-50/70 border border-amber-200 p-3 text-[11px] text-amber-900 space-y-1.5">
-                    <p class="font-bold text-slate-800">Format Kolom Excel yang Didukung:</p>
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="font-bold text-slate-800">Format Kolom Excel yang Didukung:</p>
+                        <a href="{{ route('karyawan.template') }}" class="text-[11px] font-bold text-[#92302e] hover:underline">Download Template</a>
+                    </div>
                     <div class="font-mono text-[10px] text-slate-600 bg-white p-2 border border-amber-100 overflow-x-auto whitespace-nowrap">
-                        NRP &bull; NAMA LENGKAP &bull; CODE BAGIAN &bull; NAMA BAGIAN &bull; SECTION &bull; DEPARTMENT &bull; DIVISION &bull; POSITION &bull; START WORK &bull; KJ &bull; GOLONGAN &bull; AKSI
+                        NRP &bull; NAMA LENGKAP &bull; EMAIL &bull; PASSWORD &bull; ROLE / POSITION &bull; DIVISION &bull; DEPARTMENT (&plusmn; CODE BAGIAN, SECTION, START WORK, KJ, GOLONGAN)
                     </div>
                     <ul class="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                        <li><strong>Update Email &amp; Password Massal</strong>: Jika kolom <code>EMAIL</code> / <code>PASSWORD</code> diisi per <code>NRP</code>, password dan email akun akan langsung diperbarui dan disinkronkan ke Master Karyawan &amp; Google Spreadsheet.</li>
                         <li><strong>Akun Otomatis</strong>: Dibuat untuk posisi <code>FOREMAN</code>, <code>SECTION HEAD</code>, <code>DEPT HEAD</code>, dan <code>DIV HEAD</code>.</li>
-                        <li><strong>Format Email</strong>: <code>NRPPOSITION@musashi.id</code> (Contoh: <code>112SECTIONHEAD@musashi.id</code>).</li>
-                        <li><strong>Format Password Default</strong>: <code>NRP@Musashi{TahunMasuk}</code> (Contoh: <code>9@Musashi96</code>, <code>16353@Musashi23</code>). Diambil 2 digit terakhir tahun masuk karyawan.</li>
+                        <li><strong>Format Default (jika Password kosong)</strong>: <code>NRP@Musashi{TahunMasuk}</code> (Contoh: <code>9@Musashi96</code>, <code>16353@Musashi23</code>).</li>
                     </ul>
                 </div>
 

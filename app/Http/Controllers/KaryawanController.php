@@ -1097,6 +1097,7 @@ class KaryawanController extends Controller
                 'JOBLEVELCODE',
                 'JOINDATE',
                 'Email',
+                'Password',
                 'Keterangan',
             ], ';');
 
@@ -1115,6 +1116,7 @@ class KaryawanController extends Controller
                 'KJ 2',
                 '2022-01-10',
                 'budi.santoso@musashi.co.id',
+                '9001@Musashi22',
                 '-',
             ], ';');
 
@@ -1339,6 +1341,8 @@ class KaryawanController extends Controller
 
             $rawNrp = $get(['nrp', 'employeeno', 'nik', 'id', 'nopegawai', 'nrpnik']);
             $cleanNrp = preg_replace('/\.0+$/', '', $rawNrp);
+            $rawJabatan = $get(['position', 'jabatan', 'posisi']);
+            $rawRole = $get(['role', 'roleposisi', 'roleakun']);
 
             return [
                 'nrp' => $cleanNrp,
@@ -1346,7 +1350,8 @@ class KaryawanController extends Controller
                 'code_bagian' => $get(['codebagian', 'orgstructurecode', 'kodebagian']),
                 'nama_bagian' => $get(['namabagian', 'orgstructurename', 'bagian']),
                 'line_category' => $get(['linecategory', 'line', 'kategoriline']),
-                'jabatan' => $get(['position', 'jabatan', 'posisi']),
+                'jabatan' => $rawJabatan !== '' ? $rawJabatan : $rawRole,
+                'role' => $rawRole,
                 'division' => $get(['division', 'divisi']),
                 'departemen' => $get(['department', 'dept', 'departemen', 'dep']),
                 'nama_sect' => $get(['section', 'namasect', 'seksi', 'sect', 'namasection']),
@@ -1356,6 +1361,7 @@ class KaryawanController extends Controller
                 'golongan' => $get(['golongan', 'gol', 'subgol', 'jobclasscode']),
                 'nrp_foreman' => $get(['nrpforeman', 'foreman']),
                 'email' => strtolower(trim($get(['email', 'surel', 'useremail', 'alamatemail']))),
+                'password' => trim($get(['password', 'passwordawal', 'pass', 'pw', 'katasandi', 'sandi'])),
                 'keterangan' => $get(['keterangan', 'ket', 'notes', 'note', 'description']),
                 'employment_type' => $get(['employmenttype', 'tipekerja', 'statuskerja']),
             ];
@@ -1416,6 +1422,8 @@ class KaryawanController extends Controller
                         $headerMap['departemen'] = $idx;
                     } elseif (in_array($norm, ['jabatan', 'position', 'posisi'])) {
                         $headerMap['jabatan'] = $idx;
+                    } elseif (in_array($norm, ['role', 'roleposisi', 'roleakun'])) {
+                        $headerMap['role'] = $idx;
                     } elseif (in_array($norm, ['startwork', 'tglmasuk', 'tanggalmasuk', 'masuk', 'joindate'])) {
                         $headerMap['tgl_masuk'] = $idx;
                     } elseif (in_array($norm, ['kj', 'kategorijabatan', 'joblevelcode', 'level'])) {
@@ -1426,6 +1434,14 @@ class KaryawanController extends Controller
                         $headerMap['golongan'] = $idx;
                     } elseif (in_array($norm, ['nrpforeman', 'foreman'])) {
                         $headerMap['nrp_foreman'] = $idx;
+                    } elseif (in_array($norm, ['email', 'surel', 'useremail', 'alamatemail'])) {
+                        $headerMap['email'] = $idx;
+                    } elseif (in_array($norm, ['password', 'passwordawal', 'pass', 'pw', 'katasandi', 'sandi'])) {
+                        $headerMap['password'] = $idx;
+                    } elseif (in_array($norm, ['keterangan', 'ket', 'notes', 'note', 'description'])) {
+                        $headerMap['keterangan'] = $idx;
+                    } elseif (in_array($norm, ['employmenttype', 'tipekerja', 'statuskerja'])) {
+                        $headerMap['employment_type'] = $idx;
                     }
                 }
 
@@ -1435,6 +1451,8 @@ class KaryawanController extends Controller
                     }
                     $rawNrp = isset($headerMap['nrp']) ? ($row[$headerMap['nrp']] ?? '') : '';
                     $cleanNrp = preg_replace('/\.0+$/', '', trim((string)$rawNrp));
+                    $rawJabatanCsv = isset($headerMap['jabatan']) ? trim((string)($row[$headerMap['jabatan']] ?? '')) : '';
+                    $rawRoleCsv = isset($headerMap['role']) ? trim((string)($row[$headerMap['role']] ?? '')) : '';
 
                     $parsedRows[] = [
                         'nrp' => $cleanNrp,
@@ -1445,12 +1463,17 @@ class KaryawanController extends Controller
                         'division' => isset($headerMap['division']) ? ($row[$headerMap['division']] ?? '') : '',
                         'nama_sect' => isset($headerMap['nama_sect']) ? ($row[$headerMap['nama_sect']] ?? '') : '',
                         'departemen' => isset($headerMap['departemen']) ? ($row[$headerMap['departemen']] ?? '') : '',
-                        'jabatan' => isset($headerMap['jabatan']) ? ($row[$headerMap['jabatan']] ?? '') : '',
+                        'jabatan' => $rawJabatanCsv !== '' ? $rawJabatanCsv : $rawRoleCsv,
+                        'role' => $rawRoleCsv,
                         'tgl_masuk' => isset($headerMap['tgl_masuk']) ? ($row[$headerMap['tgl_masuk']] ?? '') : '',
                         'kj' => isset($headerMap['kj']) ? ($row[$headerMap['kj']] ?? '') : '',
                         'sub_gol' => isset($headerMap['sub_gol']) ? ($row[$headerMap['sub_gol']] ?? '') : '',
                         'golongan' => isset($headerMap['golongan']) ? ($row[$headerMap['golongan']] ?? '') : '',
                         'nrp_foreman' => isset($headerMap['nrp_foreman']) ? ($row[$headerMap['nrp_foreman']] ?? '') : '',
+                        'email' => isset($headerMap['email']) ? strtolower(trim((string)($row[$headerMap['email']] ?? ''))) : '',
+                        'password' => isset($headerMap['password']) ? trim((string)($row[$headerMap['password']] ?? '')) : '',
+                        'keterangan' => isset($headerMap['keterangan']) ? trim((string)($row[$headerMap['keterangan']] ?? '')) : '',
+                        'employment_type' => isset($headerMap['employment_type']) ? trim((string)($row[$headerMap['employment_type']] ?? '')) : '',
                     ];
                 }
             }
@@ -1525,6 +1548,7 @@ class KaryawanController extends Controller
         $karyawanInserts = [];
         $karyawanUpdates = [];
         $dokumenInserts = [];
+        $importedAccountOverrides = [];
 
         foreach ($parsedRows as $rawItem) {
             $nrp = trim((string)($rawItem['nrp'] ?? ''));
@@ -1540,16 +1564,42 @@ class KaryawanController extends Controller
                 continue;
             }
 
-            $jabatan = strtoupper(trim((string)($rawItem['jabatan'] ?? ''))) ?: 'OPERATOR';
+            $existingEmp = ($isDuplicate && isset($dbKaryawanMap[$lowerNrp])) ? $dbKaryawanMap[$lowerNrp] : null;
+            $rawJabatanInput = strtoupper(trim((string)($rawItem['jabatan'] ?? '')));
+            $rawRoleInput = trim((string)($rawItem['role'] ?? ''));
+            if ($rawJabatanInput === '' && $rawRoleInput !== '') {
+                $rawJabatanInput = match (strtolower($rawRoleInput)) {
+                    'division_head', 'div_head' => 'DIVISION HEAD',
+                    'department_head', 'dept_head' => 'DEPARTMENT HEAD',
+                    'section_head' => 'SECTION HEAD',
+                    'foreman', 'ketua' => 'FOREMAN',
+                    default => strtoupper($rawRoleInput),
+                };
+            }
+
+            $jabatan = $rawJabatanInput !== '' ? $rawJabatanInput : (strtoupper(trim((string)($existingEmp->jabatan ?? ''))) ?: 'OPERATOR');
             if ($isSectionHeadWithoutForeman && \App\Services\ExcelKaryawanReader::isExcludedPosition($jabatan)) {
                 continue;
             }
 
-            $namaLengkap = strtoupper(trim((string)($rawItem['nama_lengkap'] ?? ''))) ?: ('KARYAWAN ' . $nrp);
-            $subGol = strtoupper(trim((string)($rawItem['sub_gol'] ?? ''))) ?: 'IIB';
+            $rawNamaInput = trim((string)($rawItem['nama_lengkap'] ?? ''));
+            $namaLengkap = $rawNamaInput !== ''
+                ? strtoupper($rawNamaInput)
+                : (strtoupper(trim((string)($existingEmp->nama_lengkap ?? ''))) ?: ('KARYAWAN ' . $nrp));
+
+            $rawSubGolInput = strtoupper(trim((string)($rawItem['sub_gol'] ?? '')));
+            $subGol = $rawSubGolInput !== '' ? $rawSubGolInput : (strtoupper(trim((string)($existingEmp->sub_gol ?? ''))) ?: 'IIB');
             $rawKj = strtoupper(trim((string)($rawItem['kj'] ?? '')));
             if ($rawKj !== '') {
                 $kj = \App\Services\ExcelKaryawanReader::normalizeKj($rawKj);
+            } elseif ($existingEmp && !empty($existingEmp->kj)) {
+                $kj = (string)$existingEmp->kj;
+            } elseif (str_contains($jabatan, 'DIV HEAD') || str_contains($jabatan, 'DIVISION HEAD')) {
+                $kj = 'KJ 7';
+            } elseif (str_contains($jabatan, 'DEPT HEAD') || str_contains($jabatan, 'DEPARTMENT HEAD') || str_contains($jabatan, 'SECTION HEAD')) {
+                $kj = 'KJ 6';
+            } elseif (str_contains($jabatan, 'FOREMAN')) {
+                $kj = 'KJ 5';
             } elseif (str_contains($subGol, 'V') && !str_contains($subGol, 'IV')) {
                 $kj = 'KJ 5';
             } elseif (str_contains($subGol, 'IV')) {
@@ -1561,20 +1611,54 @@ class KaryawanController extends Controller
             }
 
             $golongan = trim((string)($rawItem['golongan'] ?? ''));
+            if ($golongan === '' && $existingEmp && !empty($existingEmp->golongan)) {
+                $golongan = (string)$existingEmp->golongan;
+            }
             if ($golongan === '') {
                 $golongan = \App\Services\ExcelKaryawanReader::subGolToGolongan($subGol);
             }
 
             $levelByPos = \App\Services\ExcelKaryawanReader::kjToLevelForm($kj, $jabatan);
-            $tglMasuk = \App\Services\ExcelKaryawanReader::excelDateToYmd($rawItem['tgl_masuk'] ?? null);
-            $codeBagian = trim((string)($rawItem['code_bagian'] ?? '')) ?: '1141600000';
+            $rawTglMasuk = trim((string)($rawItem['tgl_masuk'] ?? ''));
+            $tglMasuk = $rawTglMasuk !== ''
+                ? \App\Services\ExcelKaryawanReader::excelDateToYmd($rawTglMasuk)
+                : (!empty($existingEmp->tgl_masuk) ? (string)$existingEmp->tgl_masuk : \App\Services\ExcelKaryawanReader::excelDateToYmd(null));
+            $codeBagian = trim((string)($rawItem['code_bagian'] ?? '')) ?: (trim((string)($existingEmp->code_bagian ?? '')) ?: '1141600000');
             $rawDept = trim((string)($rawItem['departemen'] ?? ''));
-            $dept = $rawDept !== '' ? $rawDept : ($levelByPos === 'DIV_HEAD' ? '-' : ($user->departemen ?? 'PROD 2'));
+            $dept = ($rawDept !== '' && strtoupper($rawDept) !== 'ALL')
+                ? $rawDept
+                : (trim((string)($existingEmp->departemen ?? '')) ?: ($levelByPos === 'DIV_HEAD' ? '-' : ($user->departemen ?? 'PROD 2')));
             $rawSect = trim((string)($rawItem['nama_sect'] ?? ''));
-            $namaSect = $rawSect !== '' ? strtoupper($rawSect) : (in_array($levelByPos, ['DIV_HEAD', 'DEPT_HEAD'], true) ? '-' : 'FACTORY 1');
-            $namaBagian = strtoupper(trim((string)($rawItem['nama_bagian'] ?? ''))) ?: (($namaSect !== '' && $namaSect !== '-') ? ($namaSect . ' SEC.') : '-');
-            $lineCategory = trim((string)($rawItem['line_category'] ?? '')) ?: '-';
-            $division = trim((string)($rawItem['division'] ?? '')) ?: 'PRODUCTION A DIV';
+            $namaSect = $rawSect !== ''
+                ? strtoupper($rawSect)
+                : (strtoupper(trim((string)($existingEmp->nama_sect ?? ''))) ?: (in_array($levelByPos, ['DIV_HEAD', 'DEPT_HEAD'], true) ? '-' : 'FACTORY 1'));
+            $namaBagian = strtoupper(trim((string)($rawItem['nama_bagian'] ?? '')))
+                ?: (strtoupper(trim((string)($existingEmp->nama_bagian ?? ''))) ?: (($namaSect !== '' && $namaSect !== '-') ? ($namaSect . ' SEC.') : '-'));
+            $lineCategory = trim((string)($rawItem['line_category'] ?? '')) ?: (trim((string)($existingEmp->line_category ?? '')) ?: '-');
+            $rawDivision = trim((string)($rawItem['division'] ?? ''));
+            $division = ($rawDivision !== '' && strtoupper($rawDivision) !== 'ALL')
+                ? $rawDivision
+                : (trim((string)($existingEmp->division ?? '')) ?: 'PRODUCTION A DIV');
+
+            $rawEmailInput = strtolower(trim((string)($rawItem['email'] ?? '')));
+            $rawPasswordInput = trim((string)($rawItem['password'] ?? ''));
+            $resolvedEmailVal = $rawEmailInput !== '' ? $rawEmailInput : strtolower(trim((string)($existingEmp->email ?? '')));
+            $rawKetInput = trim((string)($rawItem['keterangan'] ?? ''));
+            $rawEmpTypeInput = trim((string)($rawItem['employment_type'] ?? ''));
+
+            $importedAccountOverrides[$lowerNrp] = [
+                'nrp' => $nrp,
+                'nama' => $rawNamaInput !== '' ? $rawNamaInput : $namaLengkap,
+                'email' => $rawEmailInput,
+                'password' => $rawPasswordInput,
+                'role' => $rawRoleInput,
+                'division' => $rawDivision,
+                'departemen' => $rawDept,
+                'has_explicit_password' => $rawPasswordInput !== '',
+                'has_explicit_email' => $rawEmailInput !== '',
+                'has_explicit_role' => $rawRoleInput !== '',
+                'has_explicit_nama' => $rawNamaInput !== '',
+            ];
 
             $hierarchy = $this->resolveEmployeeHierarchy($user, $dept, $namaSect, $jabatan);
             $nrpForemanVal = $hierarchy['nrp_foreman'];
@@ -1633,6 +1717,13 @@ class KaryawanController extends Controller
                 }
             }
 
+            if ($existingEmp && empty($rawItem['nrp_foreman']) && empty($rawItem['nama_sect']) && empty($rawItem['code_bagian']) && empty($rawItem['line_category'])) {
+                $nrpForemanVal = $nrpForemanVal ?: ($existingEmp->nrp_foreman ?? null);
+                $nrpSectionVal = $nrpSectionVal ?: ($existingEmp->nrp_section_head ?? null);
+                $nrpDeptVal = $nrpDeptVal ?: ($existingEmp->nrp_dept_head ?? null);
+                $nrpDivVal = $nrpDivVal ?: ($existingEmp->nrp_div_head ?? null);
+            }
+
             $levelForm = PenilaianController::determineLevelForm([
                 'kj' => $kj,
                 'sub_gol' => $subGol,
@@ -1662,9 +1753,9 @@ class KaryawanController extends Controller
                 'nrp_section_head' => $nrpSectionVal,
                 'nrp_dept_head' => $nrpDeptVal,
                 'nrp_div_head' => $nrpDivVal,
-                'email' => strtolower(trim((string)($rawItem['email'] ?? ''))),
-                'keterangan' => trim((string)($rawItem['keterangan'] ?? '')) ?: null,
-                'employment_type' => trim((string)($rawItem['employment_type'] ?? '')) ?: null,
+                'email' => $resolvedEmailVal,
+                'keterangan' => $rawKetInput !== '' ? $rawKetInput : ($existingEmp->keterangan ?? null),
+                'employment_type' => $rawEmpTypeInput !== '' ? $rawEmpTypeInput : ($existingEmp->employment_type ?? null),
             ];
 
             if ($isDuplicate && $syncExisting) {
@@ -1788,22 +1879,29 @@ class KaryawanController extends Controller
 
         $prevUrl = (string)url()->previous();
         $targetRoute = 'karyawan.index';
-        if (str_contains($prevUrl, '/admin/manajemen-akun') || str_contains($prevUrl, '/superadmin/users')) {
+        if (str_contains($prevUrl, '/admin/manajemen-akun')) {
             $targetRoute = 'admin.users';
+        } elseif (str_contains($prevUrl, '/superadmin/users')) {
+            $targetRoute = 'superadmin.users';
         } elseif (str_contains($prevUrl, '/admin/karyawan')) {
             $targetRoute = 'admin.karyawan';
         }
 
-        if ($imported > 0 || $updatedExisting > 0) {
+        if ($imported > 0 || $updatedExisting > 0 || !empty($importedAccountOverrides)) {
             $this->repository->clearCache('karyawan');
             $this->repository->clearCache('dokumen');
+            $this->repository->clearCache('users');
             \Illuminate\Support\Facades\Cache::forget('sheet_all_karyawan');
             \Illuminate\Support\Facades\Cache::forget('sheet_all_dokumen');
             \Illuminate\Support\Facades\Cache::forget('sheet_all_users');
+            \Illuminate\Support\Facades\Cache::forget('last_sheet_users_pull_time');
             \Illuminate\Support\Facades\Cache::flush();
 
             // Automatically create / sync leadership accounts (Foreman, Section Head, Dept Head, Div Head)
             $syncRes = \App\Services\AccountSyncService::syncLeadershipAccountsFromKaryawan();
+
+            // Apply explicit Password, Email, Nama, Role, Division, Department overrides from uploaded Excel
+            $overrideStats = $this->applyImportedAccountOverrides($importedAccountOverrides, $user);
 
             $parts = [];
             if ($imported > 0) {
@@ -1813,10 +1911,15 @@ class KaryawanController extends Controller
                 $parts[] = "{$updatedExisting} data diperbarui";
             }
             if (($syncRes['total'] ?? 0) > 0) {
-                $parts[] = "{$syncRes['total']} akun pimpinan otomatis disinkronkan";
+                $parts[] = "{$syncRes['total']} akun pimpinan disinkronkan";
+            }
+            if (($overrideStats['passwords_updated'] ?? 0) > 0) {
+                $parts[] = "{$overrideStats['passwords_updated']} password akun diperbarui";
+            } elseif (($overrideStats['accounts_updated'] ?? 0) > 0) {
+                $parts[] = "{$overrideStats['accounts_updated']} akun disesuaikan dari Excel";
             }
 
-            $successMsg = "Berhasil mengimpor sheet karyawan (" . implode(', ', $parts) . ")!{$msgDuplicates}";
+            $successMsg = "Berhasil mengimpor sheet (" . implode(', ', $parts) . ") dan menyinkronkan ke Master Karyawan, Manajemen Akun & Spreadsheet!{$msgDuplicates}";
 
             // If fastcgi_finish_request exists (FrankenPHP / PHP-FPM), immediately return redirect response to browser
             if (function_exists('fastcgi_finish_request')) {
@@ -1825,7 +1928,7 @@ class KaryawanController extends Controller
                 $resp->send();
                 fastcgi_finish_request();
                 try {
-                    \App\Services\GoogleSyncService::syncTables(['karyawan', 'dokumen', 'users']);
+                    \App\Services\GoogleSyncService::syncTables(['karyawan', 'dokumen', 'users', 'tanda_tangan']);
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning("Background syncTables failed: " . $e->getMessage());
                 }
@@ -1833,12 +1936,168 @@ class KaryawanController extends Controller
             }
 
             // Sync to Google Spreadsheet via non-blocking background process (< 5ms)
-            \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users']);
+            \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users', 'tanda_tangan']);
 
             return redirect()->route($targetRoute)->with('success', $successMsg);
         }
 
         return redirect()->route($targetRoute)->with('error', "Tidak ada baris data valid yang dapat diimpor dari file tersebut. Pastikan format file dan nama kolom sesuai (NRP, Nama Lengkap, Posisi/Jabatan, Golongan/KJ).{$msgDuplicates}");
+    }
+
+    /**
+     * Apply explicit Password, Email, Nama, Role, Division, and Department overrides from Excel import to app_users & dokumen.
+     */
+    private function applyImportedAccountOverrides(array $overrides, User $actor): array
+    {
+        $accountsUpdated = 0;
+        $passwordsUpdated = 0;
+
+        foreach ($overrides as $ov) {
+            $nrp = trim((string)($ov['nrp'] ?? ''));
+            if ($nrp === '') {
+                continue;
+            }
+
+            $hasExplicitPw = !empty($ov['has_explicit_password']) && trim((string)$ov['password']) !== '';
+            $hasExplicitEmail = !empty($ov['has_explicit_email']) && trim((string)$ov['email']) !== '';
+            $hasExplicitRole = !empty($ov['has_explicit_role']) && trim((string)$ov['role']) !== '';
+            $hasExplicitNama = !empty($ov['has_explicit_nama']) && trim((string)$ov['nama']) !== '';
+
+            if (!$hasExplicitPw && !$hasExplicitEmail && !$hasExplicitRole && !$hasExplicitNama) {
+                continue;
+            }
+
+            $targetAcc = User::where('nrp', $nrp)->first();
+            if ($targetAcc && $targetAcc->isSuperadmin() && !$actor->isSuperadmin()) {
+                continue;
+            }
+
+            $empRow = DB::table('karyawan')->where('nrp', $nrp)->first();
+
+            if (!$targetAcc && ($hasExplicitPw || $hasExplicitEmail)) {
+                $role = $hasExplicitRole ? trim((string)$ov['role']) : 'foreman';
+                if ($role === 'superadmin' && !$actor->isSuperadmin()) {
+                    $role = 'admin';
+                } elseif (!$hasExplicitRole && $empRow) {
+                    $pos = \App\Services\AccountSyncService::resolveLeadershipRole(
+                        (string)($empRow->jabatan ?? ''),
+                        (string)($empRow->kj ?? ''),
+                        (string)($empRow->sub_gol ?? ''),
+                        (string)($empRow->golongan ?? '')
+                    );
+                    $role = $pos['role'] ?? ((string)($empRow->jabatan ?? 'STAFF'));
+                }
+
+                $nama = $hasExplicitNama ? trim((string)$ov['nama']) : (trim((string)($empRow->nama_lengkap ?? '')) ?: ('User ' . $nrp));
+                $email = $hasExplicitEmail
+                    ? strtolower(trim((string)$ov['email']))
+                    : \App\Services\AccountSyncService::generateAccountEmail($nrp, strtoupper($role));
+                if (User::where('email', $email)->exists()) {
+                    $email = strtolower($nrp . '.' . time() . '@musashi.id');
+                }
+                $pwPlain = $hasExplicitPw
+                    ? trim((string)$ov['password'])
+                    : \App\Services\AccountSyncService::generateAccountPassword($nrp, $empRow->tgl_masuk ?? null);
+                $div = trim((string)($ov['division'] ?? '')) ?: (trim((string)($empRow->division ?? '')) ?: 'ALL');
+                $dept = trim((string)($ov['departemen'] ?? '')) ?: (trim((string)($empRow->departemen ?? '')) ?: 'ALL');
+                $barcodeData = User::generateBarcodeDataUri($nrp, $nama, $role);
+
+                $targetAcc = User::create([
+                    'nama' => $nama,
+                    'email' => $email,
+                    'password' => $pwPlain,
+                    'password_hash' => \Illuminate\Support\Facades\Hash::make($pwPlain),
+                    'role' => $role,
+                    'nrp' => $nrp,
+                    'divisi' => $div,
+                    'departemen' => $dept,
+                    'aktif' => 1,
+                    'barcodettd' => $barcodeData,
+                    'ttdbarcode' => $barcodeData,
+                ]);
+                $accountsUpdated++;
+                if ($hasExplicitPw) {
+                    $passwordsUpdated++;
+                }
+            } elseif ($targetAcc) {
+                $dirty = false;
+                $pwChanged = false;
+
+                if ($hasExplicitPw) {
+                    $newPw = trim((string)$ov['password']);
+                    if ($targetAcc->password !== $newPw || !\Illuminate\Support\Facades\Hash::check($newPw, (string)$targetAcc->password_hash)) {
+                        $targetAcc->password = $newPw;
+                        $targetAcc->password_hash = \Illuminate\Support\Facades\Hash::make($newPw);
+                        $dirty = true;
+                        $pwChanged = true;
+                    }
+                }
+
+                if ($hasExplicitEmail) {
+                    $newEmail = strtolower(trim((string)$ov['email']));
+                    if ($targetAcc->email !== $newEmail && !User::where('email', $newEmail)->where('id', '!=', $targetAcc->id)->exists()) {
+                        $targetAcc->email = $newEmail;
+                        $dirty = true;
+                    }
+                }
+
+                if ($hasExplicitNama) {
+                    $newNama = trim((string)$ov['nama']);
+                    if ($newNama !== '' && $targetAcc->nama !== $newNama) {
+                        $targetAcc->nama = $newNama;
+                        $dirty = true;
+                    }
+                }
+
+                if ($hasExplicitRole) {
+                    $newRole = trim((string)$ov['role']);
+                    if ($newRole !== '' && !($newRole === 'superadmin' && !$actor->isSuperadmin()) && $targetAcc->role !== $newRole) {
+                        $targetAcc->role = $newRole;
+                        $dirty = true;
+                    }
+                }
+
+                $newDiv = trim((string)($ov['division'] ?? ''));
+                if ($newDiv !== '' && strtoupper($newDiv) !== 'ALL' && $targetAcc->divisi !== $newDiv) {
+                    $targetAcc->divisi = $newDiv;
+                    $dirty = true;
+                }
+
+                $newDept = trim((string)($ov['departemen'] ?? ''));
+                if ($newDept !== '' && strtoupper($newDept) !== 'ALL' && $targetAcc->departemen !== $newDept) {
+                    $targetAcc->departemen = $newDept;
+                    $dirty = true;
+                }
+
+                if ($dirty) {
+                    $barcodeData = User::generateBarcodeDataUri($nrp, (string)$targetAcc->nama, (string)$targetAcc->role);
+                    $targetAcc->barcodettd = $barcodeData;
+                    $targetAcc->ttdbarcode = $barcodeData;
+                    $targetAcc->save();
+                    $accountsUpdated++;
+                    if ($pwChanged) {
+                        $passwordsUpdated++;
+                    }
+                }
+            }
+
+            if ($targetAcc) {
+                $finalNama = trim((string)$targetAcc->nama);
+                DB::table('dokumen')->where('nrp_foreman', $nrp)->update(['nama_foreman' => $finalNama]);
+                DB::table('dokumen')->where('nrp_section_head', $nrp)->update(['nama_section_head' => $finalNama]);
+                DB::table('dokumen')->where('nrp_dept_head', $nrp)->update(['nama_dept_head' => $finalNama]);
+                DB::table('dokumen')->where('nrp_div_head', $nrp)->update(['nama_div_head' => $finalNama]);
+                if (Schema::hasTable('tanda_tangan')) {
+                    DB::table('tanda_tangan')->where('nrp', $nrp)->update(['nama' => $finalNama]);
+                    DB::table('tanda_tangan')->where('user_id', $targetAcc->id)->update(['nama' => $finalNama]);
+                }
+            }
+        }
+
+        return [
+            'accounts_updated' => $accountsUpdated,
+            'passwords_updated' => $passwordsUpdated,
+        ];
     }
 
     /**
