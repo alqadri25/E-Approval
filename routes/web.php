@@ -10,8 +10,6 @@ use App\Http\Controllers\KaryawanController;
 use App\Http\Controllers\PenilaianController;
 use App\Http\Controllers\SummaryPKController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\Superadmin\ConfigController;
-use App\Http\Controllers\Superadmin\AccountController;
 
 // Public & Authentication
 Route::get('/', function () {
@@ -229,22 +227,6 @@ Route::middleware('auth')->group(function () {
     // Database Hasil Input (Alias backward compatibility)
     Route::get('/hasil-input', [HasilInputController::class, 'index'])->name('hasil-input.index');
     Route::get('/hasil-input/export', [HasilInputController::class, 'export'])->name('hasil-input.export');
-
-    // Superadmin only routes
-    Route::middleware('can:superadmin')->prefix('superadmin')->name('superadmin.')->group(function () {
-        // Configuration: Spreadsheet & Drive links, Service Account
-        Route::get('/config', [ConfigController::class, 'index'])->name('config');
-        Route::post('/config/links', [ConfigController::class, 'updateLinks'])->name('config.links');
-        Route::post('/config/credentials', [ConfigController::class, 'updateCredentials'])->name('config.credentials');
-        Route::post('/config/test', [ConfigController::class, 'testConnection'])->name('config.test');
-        Route::post('/config/setup-sheets', [ConfigController::class, 'runSetup'])->name('config.setup');
-
-        // Accounts Management
-        Route::get('/accounts', [AccountController::class, 'index'])->name('accounts');
-        Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
-        Route::post('/accounts/{id}/toggle', [AccountController::class, 'toggleActive'])->name('accounts.toggle');
-        Route::post('/accounts/{id}/reset-password', [AccountController::class, 'resetPassword'])->name('accounts.reset-password');
-    });
 });
 
 // Persistent session keepalive endpoint (ultra-lightweight heartbeat to keep session active)

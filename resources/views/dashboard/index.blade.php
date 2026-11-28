@@ -41,17 +41,6 @@
                             Role: <strong class="text-white">{{ $user->roleLabel() }}</strong> &bull; Hak Akses: <strong class="text-emerald-300">{{ $user->departemen === 'ALL' ? 'Seluruh Departemen (Multi-Division)' : $user->departemen }}</strong>
                         </p>
                     </div>
-
-                    <div class="flex items-center gap-2">
-                        @can('superadmin')
-                        <a href="{{ route('superadmin.config') }}" class="min-btn inline-flex items-center justify-center px-4 py-2.5 rounded-none bg-white text-slate-900 font-bold text-xs shadow hover:bg-slate-100 transition-colors">
-                            ⚙️ DB & Drive
-                        </a>
-                        <a href="{{ route('superadmin.accounts') }}" class="min-btn inline-flex items-center justify-center px-4 py-2.5 rounded-none bg-purple-700 text-white font-bold text-xs shadow hover:bg-purple-600 transition-colors">
-                            👥 Akun Pengguna
-                        </a>
-                        @endcan
-                    </div>
                 </div>
             </div>
 
