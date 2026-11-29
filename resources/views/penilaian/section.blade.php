@@ -380,7 +380,7 @@
                                 </span>
                             @elseif($row['status_raw'] === 'menunggu_div_head')
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-none text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">
-                                    Review Div Head
+                                    Proses Div Head
                                 </span>
                             @elseif(!empty($row['has_section_sign']) || (!empty($row['nilai_section']) && $row['status_raw'] === 'menunggu_dept_head'))
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-none text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">
