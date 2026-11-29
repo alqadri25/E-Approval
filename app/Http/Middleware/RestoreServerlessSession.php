@@ -34,7 +34,11 @@ class RestoreServerlessSession
                 }
 
                 if ($user && ($user->aktif ?? 1)) {
-                    Auth::login($user, true);
+                    try {
+                        Auth::login($user, true);
+                    } catch (\Throwable $e) {
+                        Auth::setUser($user);
+                    }
                 }
             }
         }

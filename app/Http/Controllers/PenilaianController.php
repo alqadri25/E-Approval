@@ -2877,7 +2877,7 @@ class PenilaianController extends Controller
 
         if ($isDirectDivCheck) {
             if (($dokumen['kode_form'] ?? '') !== '07-006-DIRECT') {
-                DB::table('dokumen')->where('id', $id)->update(['kode_form' => '07-006-DIRECT']);
+                try { DB::table('dokumen')->where('id', $id)->update(['kode_form' => '07-006-DIRECT']); } catch (\Throwable $e) {}
                 $dokumen['kode_form'] = '07-006-DIRECT';
                 if ($dokumenRow) {
                     $dokumenRow->kode_form = '07-006-DIRECT';
@@ -2886,7 +2886,7 @@ class PenilaianController extends Controller
         }
 
         if ($isSecretaryCheck && ($dokumen['kode_form'] ?? '') !== '07-006-SECRETARY') {
-            DB::table('dokumen')->where('id', $id)->update(['kode_form' => '07-006-SECRETARY']);
+            try { DB::table('dokumen')->where('id', $id)->update(['kode_form' => '07-006-SECRETARY']); } catch (\Throwable $e) {}
             $dokumen['kode_form'] = '07-006-SECRETARY';
             if ($dokumenRow) {
                 $dokumenRow->kode_form = '07-006-SECRETARY';
@@ -3819,7 +3819,9 @@ class PenilaianController extends Controller
                 'updated_at' => now()->toDateTimeString(),
             ]);
 
-            return redirect(self::getFormUrlForUser($user, $docId))->with('success', "Formulir {$expectedKodeForm} untuk {$karyawan['nama_lengkap']} (KJ: {$karyawan['kj']}) berhasil dibuat otomatis. Silakan mulai penilaian!");
+            $empNameSafe = $karyawan['nama_lengkap'] ?? $nrp;
+            $empKjSafe = $karyawan['kj'] ?? '-';
+            return redirect(self::getFormUrlForUser($user, $docId))->with('success', "Formulir {$expectedKodeForm} untuk {$empNameSafe} (KJ: {$empKjSafe}) berhasil dibuat otomatis. Silakan mulai penilaian!");
         }
 
         // Synchronize kode_form / status if unfinalized and scores are 0 but employee KJ/Jabatan/hierarchy requires a different form
