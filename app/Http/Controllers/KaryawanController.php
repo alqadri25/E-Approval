@@ -1908,6 +1908,8 @@ class KaryawanController extends Controller
                         'docking_final' => null,
                         'drive_file_id' => null,
                         'drive_url' => null,
+                        'hash_dokumen' => null,
+                        'kode_verifikasi' => 'VERIF-' . strtoupper(Str::random(10)),
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
@@ -2046,9 +2048,8 @@ class KaryawanController extends Controller
 
             $successMsg = "Berhasil mengimpor sheet (" . implode(', ', $parts) . ") dan menyinkronkan ke Master Karyawan, Manajemen Akun & Spreadsheet!{$msgDuplicates}";
 
-            // Sync to Google Spreadsheet
-            \App\Services\GoogleSyncService::markLocalWritePending();
-            $tablesToSync = ($imported > 0 || $updatedExisting > 0)
+            \App\Services\GoogleSyncService::markLocalWritePending(45);
+            $tablesToSync = ($imported > 0 || $updatedExisting > 0 || ($overrideStats['accounts_updated'] ?? 0) > 0)
                 ? ['karyawan', 'dokumen', 'users', 'tanda_tangan']
                 : ['users'];
 
@@ -2201,18 +2202,30 @@ class KaryawanController extends Controller
                 }
 
                 $curEmailValid = \App\Services\AccountSyncService::normalizeValidEmail($targetAcc->email ?? '');
-                if ($hasExplicitEmail && ($isManajemenAkunImport || $curEmailValid === '')) {
-                    if ($targetAcc->email !== $cleanOvEmail && !User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($cleanOvEmail)])->where('id', '!=', $targetAcc->id)->exists()) {
+                if ($hasExplicitEmail) {
+                    if (strtolower(trim((string)$targetAcc->email)) !== strtolower($cleanOvEmail) && !User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($cleanOvEmail)])->where('id', '!=', $targetAcc->id)->exists()) {
                         $targetAcc->email = $cleanOvEmail;
+                        $dirty = true;
+                    }
+                } elseif ($curEmailValid === '' && !empty($empRow->email)) {
+                    $empFallEmail = \App\Services\AccountSyncService::normalizeValidEmail($empRow->email);
+                    if ($empFallEmail !== '' && !User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($empFallEmail)])->where('id', '!=', $targetAcc->id)->exists()) {
+                        $targetAcc->email = $empFallEmail;
                         $dirty = true;
                     }
                 }
 
                 $curNama = trim((string)($targetAcc->nama ?? ''));
-                if ($hasExplicitNama && ($isManajemenAkunImport || $curNama === '' || str_starts_with($curNama, 'User '))) {
+                if ($hasExplicitNama) {
                     $newNama = trim((string)$ov['nama']);
                     if ($newNama !== '' && $targetAcc->nama !== $newNama) {
                         $targetAcc->nama = $newNama;
+                        $dirty = true;
+                    }
+                } elseif ($curNama === '' || str_starts_with($curNama, 'User ')) {
+                    $fallbackNama = trim((string)($empRow->nama_lengkap ?? ''));
+                    if ($fallbackNama !== '') {
+                        $targetAcc->nama = $fallbackNama;
                         $dirty = true;
                     }
                 }
@@ -2251,12 +2264,24 @@ class KaryawanController extends Controller
                     }
                 }
 
-                // Jika di Manajemen Akun email/nama sudah terisi dan di Master Karyawan masih kosong/'-', lengkapi Master Karyawan
+                // Sinkronkan balik nama & email antara Manajemen Akun dan Master Karyawan (khusus non-admin/non-superadmin)
                 if ($empRow && !$targetAcc->isAdmin() && !$targetAcc->isSuperadmin()) {
+                    $empUpdates = [];
                     $finalValidEmail = \App\Services\AccountSyncService::normalizeValidEmail($targetAcc->email ?? '');
                     $empCurEmail = \App\Services\AccountSyncService::normalizeValidEmail($empRow->email ?? '');
-                    if ($finalValidEmail !== '' && ($isManajemenAkunImport || $empCurEmail === '')) {
-                        DB::table('karyawan')->where('nrp', $empRow->nrp)->update(['email' => $finalValidEmail]);
+                    if ($finalValidEmail !== '' && ($isManajemenAkunImport || $hasExplicitEmail || $empCurEmail === '')) {
+                        if ($empCurEmail !== $finalValidEmail) {
+                            $empUpdates['email'] = $finalValidEmail;
+                        }
+                    }
+                    $finalValidNama = strtoupper(trim((string)($targetAcc->nama ?? '')));
+                    $empCurNama = strtoupper(trim((string)($empRow->nama_lengkap ?? '')));
+                    if ($finalValidNama !== '' && $isManajemenAkunImport && $empCurNama !== $finalValidNama) {
+                        $empUpdates['nama_lengkap'] = $finalValidNama;
+                    }
+                    if (!empty($empUpdates)) {
+                        $empUpdates['updated_at'] = now();
+                        DB::table('karyawan')->where('nrp', $empRow->nrp)->update($empUpdates);
                     }
                 }
             }

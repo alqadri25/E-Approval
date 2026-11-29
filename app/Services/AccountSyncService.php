@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class AccountSyncService
 {
@@ -253,7 +254,11 @@ class AccountSyncService
             }
             $dirty = false;
             $curNama = trim((string)($existingUser->nama ?? ''));
-            if ($curNama === '' || str_starts_with($curNama, 'User ')) {
+            $hasRealEmpNama = $nama !== '' && !str_starts_with($nama, 'User ') && !str_starts_with($nama, 'KARYAWAN ');
+            if ($hasRealEmpNama && $curNama !== $nama) {
+                $existingUser->nama = $nama;
+                $dirty = true;
+            } elseif ($curNama === '' || str_starts_with($curNama, 'User ')) {
                 $existingUser->nama = $nama;
                 $dirty = true;
             }
@@ -270,7 +275,15 @@ class AccountSyncService
                 $dirty = true;
             }
             $existingEmailClean = self::normalizeValidEmail($existingUser->email ?? null);
-            if ($existingEmailClean === '') {
+            if ($empEmail !== '' && $existingEmailClean !== $empEmail) {
+                $emailConflict = User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($empEmail)])
+                    ->where('id', '!=', $existingUser->id)
+                    ->exists();
+                if (!$emailConflict) {
+                    $existingUser->email = $empEmail;
+                    $dirty = true;
+                }
+            } elseif ($existingEmailClean === '') {
                 $existingUser->email = $email;
                 $dirty = true;
             } elseif ($empEmail === '') {
@@ -280,7 +293,7 @@ class AccountSyncService
                 $existingUser->aktif = 1;
                 $dirty = true;
             }
-            if (empty($existingUser->barcodettd) || empty($existingUser->ttdbarcode)) {
+            if ($dirty || empty($existingUser->barcodettd) || empty($existingUser->ttdbarcode)) {
                 $existingUser->barcodettd = User::generateBarcodeDataUri($cleanNrp, $existingUser->nama ?: $nama, $role);
                 $existingUser->ttdbarcode = $existingUser->barcodettd;
                 $dirty = true;
@@ -295,6 +308,15 @@ class AccountSyncService
             }
             if ($dirty) {
                 $existingUser->save();
+                $finalNama = trim((string)$existingUser->nama);
+                DB::table('dokumen')->where('nrp_foreman', $cleanNrp)->update(['nama_foreman' => $finalNama]);
+                DB::table('dokumen')->where('nrp_section_head', $cleanNrp)->update(['nama_section_head' => $finalNama]);
+                DB::table('dokumen')->where('nrp_dept_head', $cleanNrp)->update(['nama_dept_head' => $finalNama]);
+                DB::table('dokumen')->where('nrp_div_head', $cleanNrp)->update(['nama_div_head' => $finalNama]);
+                if (Schema::hasTable('tanda_tangan')) {
+                    DB::table('tanda_tangan')->where('nrp', $cleanNrp)->update(['nama' => $finalNama]);
+                    DB::table('tanda_tangan')->where('user_id', $existingUser->id)->update(['nama' => $finalNama]);
+                }
                 GoogleSyncService::syncUserUpsertRowAsync($existingUser);
             }
             return ['action' => 'updated', 'nrp' => $cleanNrp, 'role' => $role];
@@ -475,7 +497,11 @@ class AccountSyncService
                     }
                     $dirty = false;
                     $curNama = trim((string)($existingUser->nama ?? ''));
-                    if ($curNama === '' || str_starts_with($curNama, 'User ')) {
+                    $hasRealEmpNama = $nama !== '' && !str_starts_with($nama, 'User ') && !str_starts_with($nama, 'KARYAWAN ');
+                    if ($hasRealEmpNama && $curNama !== $nama) {
+                        $existingUser->nama = $nama;
+                        $dirty = true;
+                    } elseif ($curNama === '' || str_starts_with($curNama, 'User ')) {
                         $existingUser->nama = $nama;
                         $dirty = true;
                     }
@@ -492,7 +518,22 @@ class AccountSyncService
                         $dirty = true;
                     }
                     $existingEmailClean = self::normalizeValidEmail($existingUser->email ?? null);
-                    if ($existingEmailClean === '') {
+                    if ($empEmail !== '' && $existingEmailClean !== $empEmail) {
+                        $empEmailLower = strtolower($empEmail);
+                        $conflictInMap = isset($usersByEmail[$empEmailLower]) && (int)$usersByEmail[$empEmailLower]->id !== (int)$existingUser->id;
+                        $conflictInDb = User::whereRaw('LOWER(TRIM(email)) = ?', [$empEmailLower])
+                            ->where('id', '!=', $existingUser->id)
+                            ->exists();
+                        if (!$conflictInMap && !$conflictInDb) {
+                            $oldEmailKey = strtolower(trim((string)$existingUser->email));
+                            if ($oldEmailKey !== '' && isset($usersByEmail[$oldEmailKey]) && (int)$usersByEmail[$oldEmailKey]->id === (int)$existingUser->id) {
+                                unset($usersByEmail[$oldEmailKey]);
+                            }
+                            $existingUser->email = $empEmail;
+                            $usersByEmail[$empEmailLower] = $existingUser;
+                            $dirty = true;
+                        }
+                    } elseif ($existingEmailClean === '') {
                         $existingUser->email = $email;
                         $dirty = true;
                     } elseif ($empEmail === '') {
@@ -502,7 +543,7 @@ class AccountSyncService
                         $existingUser->aktif = 1;
                         $dirty = true;
                     }
-                    if (empty($existingUser->barcodettd) || empty($existingUser->ttdbarcode)) {
+                    if ($dirty || empty($existingUser->barcodettd) || empty($existingUser->ttdbarcode)) {
                         $barcodeData = User::generateBarcodeDataUri($nrp, $existingUser->nama ?: $nama, $role);
                         $existingUser->barcodettd = $barcodeData;
                         $existingUser->ttdbarcode = $barcodeData;
@@ -519,6 +560,15 @@ class AccountSyncService
 
                     if ($dirty) {
                         $existingUser->save();
+                        $finalNama = trim((string)$existingUser->nama);
+                        DB::table('dokumen')->where('nrp_foreman', $nrp)->update(['nama_foreman' => $finalNama]);
+                        DB::table('dokumen')->where('nrp_section_head', $nrp)->update(['nama_section_head' => $finalNama]);
+                        DB::table('dokumen')->where('nrp_dept_head', $nrp)->update(['nama_dept_head' => $finalNama]);
+                        DB::table('dokumen')->where('nrp_div_head', $nrp)->update(['nama_div_head' => $finalNama]);
+                        if (Schema::hasTable('tanda_tangan')) {
+                            DB::table('tanda_tangan')->where('nrp', $nrp)->update(['nama' => $finalNama]);
+                            DB::table('tanda_tangan')->where('user_id', $existingUser->id)->update(['nama' => $finalNama]);
+                        }
                     }
                     $updated++;
                     $details[] = [
