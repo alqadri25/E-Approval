@@ -484,7 +484,7 @@
                                 </span>
                             @elseif($row['is_waiting_div'] || $row['status'] === 'Menunggu Pengesahan Anda' || $row['status'] === 'Menunggu Penilaian Anda')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 animate-pulse" title="Perlu tindakan Anda">
-                                    🔔 {{ $row['is_self'] ? 'Siap Dinilai' : 'Siap Disahkan' }}
+                                    🔔 Siap Dinilai
                                 </span>
                             @elseif($row['status_raw'] === 'menunggu_dept_head' || $row['status'] === 'Proses Dept Head')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">
@@ -499,8 +499,8 @@
                                     Proses Foreman
                                 </span>
                             @elseif($row['status'] === 'Proses Penilaian Mandiri')
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">
-                                    Proses Penilaian Mandiri
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 animate-pulse" title="Perlu tindakan Anda">
+                                    🔔 Siap Dinilai
                                 </span>
                             @else
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
