@@ -486,13 +486,13 @@
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 animate-pulse" title="Perlu tindakan Anda">
                                     🔔 Siap Dinilai
                                 </span>
+                            @elseif($row['status_raw'] === 'menunggu_secretary' || $row['status'] === 'Proses Secretary' || (in_array($row['status_raw'], ['menunggu_dept_head', 'menunggu_section_head'], true) && (($row['kode_form'] ?? '') === '07-006-SECRETARY' || !empty($row['is_secretary']) || str_contains(strtoupper($row['seksi'] ?? ($row['nama_sect'] ?? '')), 'SECRETARY'))))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                                    Proses Secretary
+                                </span>
                             @elseif($row['status_raw'] === 'menunggu_dept_head' || $row['status'] === 'Proses Dept Head')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">
                                     Proses Dept Head
-                                </span>
-                            @elseif($row['status_raw'] === 'menunggu_secretary' || $row['status'] === 'Proses Secretary' || ($row['status_raw'] === 'menunggu_section_head' && (($row['kode_form'] ?? '') === '07-006-SECRETARY' || !empty($row['is_secretary']))))
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
-                                    Proses Secretary
                                 </span>
                             @elseif($row['status_raw'] === 'menunggu_section_head' || $row['status'] === 'Proses Section Head')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">

@@ -692,10 +692,10 @@
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Disahkan Final (Selesai)</span>
                                         @elseif($sub['status'] === 'menunggu_div_head')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-900 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">🔔 Menunggu Division Head</span>
+                                        @elseif($sub['status'] === 'menunggu_secretary' || (in_array($sub['status'], ['menunggu_dept_head', 'menunggu_section_head'], true) && (($sub['kode_form'] ?? '') === '07-006-SECRETARY' || !empty($sub['is_secretary']) || str_contains(strtoupper($sub['seksi'] ?? ''), 'SECRETARY'))))
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-slate-100 text-slate-700 border border-slate-300 rounded-none inline-flex items-center whitespace-nowrap">⏳ Menunggu Secretary</span>
                                         @elseif($sub['status'] === 'menunggu_dept_head')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-blue-50 text-blue-800 border border-blue-300 rounded-none inline-flex items-center whitespace-nowrap">⏳ Menunggu Department Head</span>
-                                        @elseif($sub['status'] === 'menunggu_secretary' || ($sub['status'] === 'menunggu_section_head' && (($sub['kode_form'] ?? '') === '07-006-SECRETARY' || !empty($sub['is_secretary']) || str_contains(strtoupper($sub['seksi'] ?? ''), 'SECRETARY'))))
-                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-slate-100 text-slate-700 border border-slate-300 rounded-none inline-flex items-center whitespace-nowrap">⏳ Menunggu Secretary</span>
                                         @elseif($sub['status'] === 'menunggu_section_head')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-slate-100 text-slate-700 border border-slate-300 rounded-none inline-flex items-center whitespace-nowrap">⏳ Menunggu Section Head</span>
                                         @elseif($sub['status'] === 'menunggu_foreman')
@@ -773,10 +773,10 @@
                                                     <span>✍️ Nilai Division Head</span>
                                                 @elseif($sub['status'] === 'selesai')
                                                     <span>👁️ Lihat Form Selesai</span>
+                                                @elseif($sub['status'] === 'menunggu_secretary' || (in_array($sub['status'], ['menunggu_dept_head', 'menunggu_section_head'], true) && $isSecretaryRow))
+                                                    <span>🔒 Buka Form (Menunggu Secretary)</span>
                                                 @elseif($sub['status'] === 'menunggu_dept_head')
                                                     <span>🔒 Buka Form (Menunggu Dept Head)</span>
-                                                @elseif($sub['status'] === 'menunggu_secretary' || ($sub['status'] === 'menunggu_section_head' && $isSecretaryRow))
-                                                    <span>🔒 Buka Form (Menunggu Secretary)</span>
                                                 @elseif($sub['status'] === 'menunggu_section_head')
                                                     <span>🔒 Buka Form (Menunggu Section)</span>
                                                 @elseif($sub['status'] === 'menunggu_foreman')
