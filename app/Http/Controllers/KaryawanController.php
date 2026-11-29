@@ -111,7 +111,7 @@ class KaryawanController extends Controller
 
                 $hasAssignedForeman = !empty($k['nrp_foreman']) && trim((string)$k['nrp_foreman']) !== '-' && strcasecmp(trim((string)$k['nrp_foreman']), $nrpK) !== 0;
                 $isForemanKjUnderEqual5 = !PenilaianController::isForemanAboveKj5($k, $expectedKode) && (str_contains(strtoupper($k['jabatan'] ?? ''), 'FOREMAN') || str_contains(strtoupper($k['level_form'] ?? ''), 'FOREMAN') || $expectedKode === '07-004');
-                $requiresForeman = (($hasAssignedForeman && !$isSelf) || $isForemanKjUnderEqual5) && !PenilaianController::isForm07006($expectedKode);
+                $requiresForeman = ($isSelf ? $isForemanKjUnderEqual5 : PenilaianController::requiresForemanStage($k, $expectedKode, null)) && !PenilaianController::isForm07006($expectedKode);
 
                 $expectedStatus = 'menunggu_section_head';
                 if ($requiresForeman) {
@@ -362,7 +362,7 @@ class KaryawanController extends Controller
 
                 $hasAssignedForeman = !empty($k['nrp_foreman']) && trim((string)$k['nrp_foreman']) !== '-' && strcasecmp(trim((string)$k['nrp_foreman']), $nrp) !== 0;
                 $isForemanKjUnderEqual5 = !PenilaianController::isForemanAboveKj5($k, $kodeForm) && (str_contains(strtoupper($k['jabatan'] ?? ''), 'FOREMAN') || str_contains(strtoupper($k['level_form'] ?? ''), 'FOREMAN') || $kodeForm === '07-004');
-                $requiresForeman = (($hasAssignedForeman && !$isSelfK) || $isForemanKjUnderEqual5) && !PenilaianController::isForm07006($kodeForm);
+                $requiresForeman = ($isSelfK ? $isForemanKjUnderEqual5 : PenilaianController::requiresForemanStage($k, $kodeForm, null)) && !PenilaianController::isForm07006($kodeForm);
 
                 $isShRole = ($kodeForm === '07-006-SH') || (($k['level_form'] ?? '') === 'SECTION_HEAD');
                 $hasSectionHead = !empty($k['nrp_section_head']);
@@ -1892,7 +1892,7 @@ class KaryawanController extends Controller
                         $docStatus = 'menunggu_div_head';
                     } elseif ($isDeptEmp) {
                         $docStatus = 'menunggu_dept_head';
-                    } elseif (!empty($nrpForemanVal)) {
+                    } elseif (PenilaianController::requiresForemanStage($employeeRecord, $determinedKodeEmp, null)) {
                         $docStatus = 'menunggu_foreman';
                     } else {
                         $docStatus = 'menunggu_section_head';
@@ -1937,7 +1937,7 @@ class KaryawanController extends Controller
                         $docStatus = 'menunggu_div_head';
                     } elseif ($isDeptEmpNew) {
                         $docStatus = 'menunggu_dept_head';
-                    } elseif (!empty($nrpForemanVal)) {
+                    } elseif (PenilaianController::requiresForemanStage($employeeRecord, $determinedKodeEmp, null)) {
                         $docStatus = 'menunggu_foreman';
                     } else {
                         $docStatus = 'menunggu_section_head';

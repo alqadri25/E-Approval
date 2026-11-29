@@ -120,7 +120,7 @@ class DashboardController extends Controller
                     $status = 'menunggu_div_head';
                 } elseif ($isDeptEmp || $isSecretaryEmp) {
                     $status = 'menunggu_dept_head';
-                } elseif (!empty($k['nrp_foreman']) || $isForemanSelfEmp) {
+                } elseif (!empty($k['nrp_foreman']) || $isForemanSelfEmp || PenilaianController::requiresForemanStage($k, $expectedKodeForm, null)) {
                     $status = 'menunggu_foreman';
                 } else {
                     $status = 'menunggu_section_head';

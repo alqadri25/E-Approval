@@ -2949,15 +2949,17 @@ class PenilaianController extends Controller
             abort(404, 'Data karyawan untuk dokumen ini tidak ditemukan.');
         }
 
-        // Self-healing: Jika dokumen adalah Foreman KJ <= 5 dan belum ditandatangani oleh Foreman,
-        // status dokumen wajib 'menunggu_foreman' (bukan menunggu_section_head).
+        // Self-healing: Jika dokumen membutuhkan tahap Foreman (baik Foreman KJ <= 5 maupun bawahan ber-Foreman / line_category),
+        // dan belum ada TTD Foreman maupun aktivitas atasan, status dokumen wajib 'menunggu_foreman' (bukan menunggu_section_head).
         $kodeFormCheck = (string)($dokumen['kode_form'] ?? '');
-        $isForemanKjUnderEqual5 = !self::isForemanAboveKj5($karyawan, $kodeFormCheck)
-            && (str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'FOREMAN') || str_contains(strtoupper($karyawan['level_form'] ?? ''), 'FOREMAN') || $kodeFormCheck === '07-004');
+        $needsForemanHeal = self::requiresForemanStage($karyawan, $kodeFormCheck, null);
 
-        if ($isForemanKjUnderEqual5 && !self::isForm07006($kodeFormCheck)) {
+        if ($needsForemanHeal && !self::isForm07006($kodeFormCheck)) {
             $hasFmTtd = DB::table('tanda_tangan')->where('dokumen_id', $id)->where('level', 'foreman')->exists();
-            if (!$hasFmTtd && in_array($dokumen['status'] ?? '', ['menunggu_section_head', 'draft', 'belum_ada'])) {
+            $hasHigherActivity = DB::table('tanda_tangan')->where('dokumen_id', $id)->whereIn('level', ['section_head', 'dept_head', 'div_head'])->exists()
+                || DB::table('nilai')->where('dokumen_id', $id)->whereIn('level', ['section_head', 'dept_head', 'div_head'])->exists()
+                || (!empty($dokumen['total_nilai']) && (float)$dokumen['total_nilai'] > 0);
+            if (!$hasFmTtd && !$hasHigherActivity && in_array($dokumen['status'] ?? '', ['menunggu_section_head', 'draft', 'belum_ada'])) {
                 DB::table('dokumen')->where('id', $id)->update([
                     'status' => 'menunggu_foreman',
                     'updated_at' => now()->toDateTimeString(),
@@ -2966,6 +2968,7 @@ class PenilaianController extends Controller
                 if ($dokumenRow) {
                     $dokumenRow->status = 'menunggu_foreman';
                 }
+                $this->repository->clearCache('dokumen');
             }
         }
 
