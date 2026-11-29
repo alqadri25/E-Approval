@@ -1250,11 +1250,11 @@ class GoogleSyncService
 
         try {
             $responses = Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => [
-                $pool->as('karyawan')->timeout(6)->withoutVerifying()->get($appscriptUrl, [
+                $pool->as('karyawan')->timeout(12)->withoutVerifying()->get($appscriptUrl, [
                     'action' => 'get_table',
                     'table' => 'karyawan',
                 ]),
-                $pool->as('users')->timeout(6)->withoutVerifying()->get($appscriptUrl, [
+                $pool->as('users')->timeout(12)->withoutVerifying()->get($appscriptUrl, [
                     'action' => 'get_table',
                     'table' => 'users',
                 ]),
@@ -1308,7 +1308,7 @@ class GoogleSyncService
         }
 
         try {
-            $response = Http::timeout(6)->withoutVerifying()->get($appscriptUrl, [
+            $response = Http::timeout(12)->withoutVerifying()->get($appscriptUrl, [
                 'action' => 'get_table',
                 'table' => 'users',
             ]);

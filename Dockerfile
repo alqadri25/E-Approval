@@ -30,6 +30,7 @@ ENV PORT=80 \
     LOG_CHANNEL=stderr \
     DB_CONNECTION=sqlite \
     DB_DATABASE=/app/database/database.sqlite \
+    DB_BUSY_TIMEOUT=15000 \
     SESSION_DRIVER=cookie \
     SESSION_LIFETIME=525600 \
     SESSION_SECURE_COOKIE=true \
@@ -47,7 +48,7 @@ opcache.max_accelerated_files=30000\n\
 opcache.validate_timestamps=0\n\
 opcache.save_comments=1\n\
 opcache.fast_shutdown=1\n\
-max_execution_time=60\n\
+max_execution_time=120\n\
 memory_limit=512M" > /usr/local/etc/php/conf.d/opcache-recommended.ini
 
 # Install PHP dependencies without dev dependencies
