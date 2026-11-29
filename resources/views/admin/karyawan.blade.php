@@ -799,14 +799,22 @@
                     <input type="checkbox" name="sync_existing" value="1" checked
                            class="mt-0.5 h-4 w-4 border-slate-400 text-[#92302e] focus:ring-[#92302e] rounded-none">
                     <span class="text-[11px] text-slate-700 leading-relaxed">
+                        @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                         <strong class="block text-slate-900">Perbarui data karyawan jika NRP sudah ada (Sinkronkan perubahan Excel)</strong>
+                        @else
+                        <strong class="block text-slate-900">Perbarui data karyawan jika NRP sudah ada</strong>
+                        @endif
                         Otomatis memperbarui Division, Dept, Section, KJ, Golongan, serta menyambungkan Divisi/Departemen baru ke halaman <strong>Target &amp; Kuota</strong>.
                     </span>
                 </label>
                 <div class="p-3 bg-slate-50 border border-slate-300 text-[11px] text-slate-600 space-y-1">
                     <p class="font-bold text-slate-800">Format Kolom Excel / CSV Resmi Perusahaan:</p>
                     <p class="font-mono text-[9.5px] text-slate-700 font-semibold bg-white p-1.5 border border-slate-200 overflow-x-auto whitespace-nowrap">NRP &bull; FULLNAME &bull; ORGSTRUCTURECODE &bull; ORGSTRUCTURENAME &bull; LINE CATEGORY &bull; POSITION &bull; DIVISION &bull; DEPT &bull; SECTION &bull; EMPLOYMENTTYPE &bull; JOBCLASSCODE &bull; JOBLEVELCODE &bull; JOINDATE &bull; Email &bull; Keterangan</p>
+                    @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                     <p class="text-[10px] text-emerald-700 font-bold mt-1">&check; Kolom Email yang diupload langsung otomatis menjadi email akun login di Manajemen Akun &amp; Spreadsheet sheet 'users'.</p>
+                    @else
+                    <p class="text-[10px] text-emerald-700 font-bold mt-1">&check; Kolom Email yang diupload langsung otomatis menjadi email akun login di Manajemen Akun.</p>
+                    @endif
                     <p class="text-[10px] text-slate-500">Password akun otomatis digenerate: {NRP}@Musashi{2 Digit Tahun Masuk} (Contoh: 9@Musashi96).</p>
                 </div>
                 <div class="pt-3 border-t border-slate-200 flex items-center justify-between">

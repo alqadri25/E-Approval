@@ -59,9 +59,9 @@
                 } else {
                     this.nrpLookupStatus = 'new_nrp';
                     if (this.newUser.role === 'admin' || this.newUser.role === 'superadmin') {
-                        this.nrpLookupNote = 'Akun Admin / Super Admin disimpan khusus di tabel Users (Manajemen Akun) & Google Spreadsheet, tidak masuk Data Karyawan.';
+                        this.nrpLookupNote = {!! request()->routeIs('admin.*') ? "'Akun Admin disimpan khusus di Manajemen Akun, tidak masuk Data Karyawan.'" : "'Akun Admin / Super Admin disimpan khusus di tabel Users (Manajemen Akun) & Google Spreadsheet, tidak masuk Data Karyawan.'" !!};
                     } else {
-                        this.nrpLookupNote = 'NRP belum ada di Master Karyawan — saat disimpan akan otomatis ditambahkan ke Akun, Master Karyawan & Google Spreadsheet.';
+                        this.nrpLookupNote = {!! request()->routeIs('admin.*') ? "'NRP belum ada di Master Karyawan — saat disimpan akan otomatis ditambahkan ke Akun & Master Karyawan.'" : "'NRP belum ada di Master Karyawan — saat disimpan akan otomatis ditambahkan ke Akun, Master Karyawan & Google Spreadsheet.'" !!};
                     }
                 }
             })
@@ -92,7 +92,7 @@
                 this.nrpLookupNote = 'NRP sudah terdaftar di Akun & Master Karyawan — menyimpan akan memperbarui Email, Password & data terkait di semua database.';
             } else {
                 this.nrpLookupStatus = 'master_only';
-                this.nrpLookupNote = 'NRP ditemukan di Master Karyawan — Email & Password siap dibuat dan disinkronkan ke Master Karyawan & Google Spreadsheet.';
+                this.nrpLookupNote = {!! request()->routeIs('admin.*') ? "'NRP ditemukan di Master Karyawan — Email & Password siap dibuat.'" : "'NRP ditemukan di Master Karyawan — Email & Password siap dibuat dan disinkronkan ke Master Karyawan & Google Spreadsheet.'" !!};
             }
         }
     }
@@ -466,7 +466,7 @@
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Role Akun / Posisi</label>
                             <select name="role" x-model="newUser.role" required
-                                    @change="if (newUser.role === 'admin' || newUser.role === 'superadmin') { newUser.divisi = 'ALL'; newUser.departemen = 'ALL'; nrpLookupStatus = 'admin_only'; nrpLookupNote = 'Akun Admin / Super Admin khusus disimpan di tabel Users (Manajemen Akun) & Google Spreadsheet, tidak masuk Data Karyawan.'; } else if (nrpLookupStatus === 'admin_only') { nrpLookupStatus = ''; nrpLookupNote = ''; }"
+                                    @change="if (newUser.role === 'admin' || newUser.role === 'superadmin') { newUser.divisi = 'ALL'; newUser.departemen = 'ALL'; nrpLookupStatus = 'admin_only'; nrpLookupNote = {!! $isAdminRoute ? "'Akun Admin khusus disimpan di Manajemen Akun, tidak masuk Data Karyawan.'" : "'Akun Admin / Super Admin khusus disimpan di tabel Users (Manajemen Akun) & Google Spreadsheet, tidak masuk Data Karyawan.'" !!}; } else if (nrpLookupStatus === 'admin_only') { nrpLookupStatus = ''; nrpLookupNote = ''; }"
                                     class="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e] bg-white">
                                 @foreach($roleGroups as $groupLabel => $roles)
                                     <optgroup label="{{ $groupLabel }}">
@@ -506,7 +506,9 @@
                         <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
                         <input type="text" name="password" x-model="newUser.password" required minlength="6" placeholder="Minimal 6 karakter"
                                class="w-full px-3 py-2 border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#92302e]">
+                        @if(!$isAdminRoute)
                         <span class="text-[10px] text-slate-400 mt-0.5 block leading-tight">Dapat disesuaikan per NRP. Tersinkron ke Akun, Master Karyawan &amp; Google Spreadsheet.</span>
+                        @endif
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
@@ -674,10 +676,17 @@
                         NRP &bull; NAMA LENGKAP &bull; EMAIL &bull; PASSWORD &bull; ROLE / POSITION &bull; DIVISION &bull; DEPARTMENT (&plusmn; CODE BAGIAN, SECTION, START WORK, KJ, GOLONGAN)
                     </div>
                     <ul class="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                        @if($isAdminRoute)
+                        <li><strong>Update Email &amp; Password Massal</strong>: Jika kolom <code>EMAIL</code> / <code>PASSWORD</code> diisi per <code>NRP</code>, password dan email akun akan langsung diperbarui.</li>
+                        <li><strong>Khusus Akun Berwenang</strong>: Hanya posisi <code>FOREMAN</code>, <code>SECTION HEAD</code>, <code>DEPT HEAD</code>, <code>DIV HEAD</code>, <code>SECRETARY (KJ &gt; 5)</code>, &amp; <code>ADMIN</code> yang memiliki akun. <code>Gol 4 Non Kasie</code> (selain Secretary) dan <code>Staf / Operator</code> tidak dibuatkan akun.</li>
+                        <li><strong>Khusus Admin</strong>: Baris dengan role <code>admin</code> hanya disimpan di Manajemen Akun, tidak masuk Data Karyawan.</li>
+                        <li><strong>Format Default (jika Password kosong)</strong>: <code>NRP@Musashi{TahunMasuk}</code> (Contoh: <code>9@Musashi96</code>, <code>16353@Musashi23</code>).</li>
+                        @else
                         <li><strong>Update Email &amp; Password Massal</strong>: Jika kolom <code>EMAIL</code> / <code>PASSWORD</code> diisi per <code>NRP</code>, password dan email akun akan langsung diperbarui dan disinkronkan ke Manajemen Akun &amp; Google Spreadsheet.</li>
                         <li><strong>Khusus Akun Berwenang</strong>: Hanya posisi <code>FOREMAN</code>, <code>SECTION HEAD</code>, <code>DEPT HEAD</code>, <code>DIV HEAD</code>, <code>SECRETARY (KJ &gt; 5)</code>, <code>ADMIN</code>, &amp; <code>SUPER ADMIN</code> yang memiliki akun. <code>Gol 4 Non Kasie</code> (selain Secretary) dan <code>Staf / Operator</code> tidak dibuatkan akun.</li>
                         <li><strong>Khusus Admin &amp; Super Admin</strong>: Baris dengan role <code>admin</code> / <code>superadmin</code> hanya disimpan di Manajemen Akun (<code>users</code>), tidak masuk Data Karyawan.</li>
                         <li><strong>Format Default (jika Password kosong)</strong>: <code>NRP@Musashi{TahunMasuk}</code> (Contoh: <code>9@Musashi96</code>, <code>16353@Musashi23</code>).</li>
+                        @endif
                     </ul>
                 </div>
 
