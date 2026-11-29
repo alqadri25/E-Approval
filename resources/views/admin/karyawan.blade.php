@@ -566,15 +566,19 @@
                         <label class="block text-xs font-bold text-slate-700 mb-1">Email <span class="text-rose-500">*</span></label>
                         <input type="email" name="email" required placeholder="Contoh: user@musashi.id"
                                class="w-full text-xs font-semibold border border-slate-400 bg-white py-2 px-3 text-slate-900 rounded-none shadow-2xs focus:border-[#92302e] focus:outline-none focus:ring-1 focus:ring-[#92302e]">
+                        @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                         <p class="text-[10px] text-slate-500 mt-1">Email ini akan otomatis terhubung ke Manajemen Akun & Spreadsheet sheet 'users'.</p>
+                        @endif
                     </div>
 
+                    @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                     <!-- Keterangan -->
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan</label>
                         <input type="text" name="keterangan" placeholder="Keterangan tambahan (opsional)"
                                class="w-full text-xs border border-slate-400 bg-white py-2 px-3 text-slate-900 rounded-none shadow-2xs focus:border-[#92302e] focus:outline-none focus:ring-1 focus:ring-[#92302e]">
                     </div>
+                    @endif
 
                 </div>
 
@@ -747,15 +751,19 @@
                         <label class="block text-xs font-bold text-slate-700 mb-1">Email</label>
                         <input type="email" name="email" x-model="editKaryawan.email" placeholder="Contoh: user@musashi.id"
                                class="w-full text-xs font-semibold border border-slate-400 bg-white py-2 px-3 text-slate-900 shadow-2xs focus:border-[#92302e] focus:outline-none focus:ring-1 focus:ring-[#92302e]">
+                        @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                         <p class="text-[10px] text-slate-500 mt-1">Email ini tersinkronisasi otomatis dengan akun di Manajemen Akun & Spreadsheet sheet 'users'.</p>
+                        @endif
                     </div>
 
+                    @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                     <!-- Keterangan -->
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan</label>
                         <input type="text" name="keterangan" x-model="editKaryawan.keterangan" placeholder="Keterangan tambahan (opsional)"
                                class="w-full text-xs border border-slate-400 bg-white py-2 px-3 text-slate-900 shadow-2xs focus:border-[#92302e] focus:outline-none focus:ring-1 focus:ring-[#92302e]">
                     </div>
+                    @endif
 
                 </div>
 
