@@ -33,13 +33,20 @@ class DashboardController extends Controller
         /** @var User $user */
         $user = Auth::user();
 
-        // Sync dari Google Spreadsheet hanya jika diminta secara eksplisit via ?sync=1
+        // Sync dari Google Spreadsheet jika diminta (?sync=1) atau saat container serverless baru bangun (sekali per 5 menit)
         if ($request->boolean('sync')) {
             try {
                 \App\Services\GoogleSyncService::syncOperationalTablesFromGoogle(true);
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Sync from Google on dashboard: " . $e->getMessage());
             }
+        } elseif (\App\Services\GoogleSyncService::isServerless()
+            && !\Illuminate\Support\Facades\Cache::has('vercel_boot_synced')
+            && !\Illuminate\Support\Facades\Cache::has('google_local_write_pending')) {
+            \Illuminate\Support\Facades\Cache::put('vercel_boot_synced', true, 300);
+            try {
+                \App\Services\GoogleSyncService::syncOperationalTablesFromGoogle(false);
+            } catch (\Throwable $e) {}
         }
 
         // 1. Employee query (department filtered if department user)

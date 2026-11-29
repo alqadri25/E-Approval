@@ -1007,7 +1007,7 @@
     @endauth
 
     <!-- Scrollable Main Content (Ultra Responsive: Tablets/NexMax, Small/Medium/Wide Laptops, Desktop Monitors, TVs/4K) -->
-    <main class="flex-1 overflow-y-auto px-3.5 pt-3.5 pb-6 sm:px-6 sm:pt-4 sm:pb-8 lg:px-6 lg:pt-4.5 lg:pb-8 relative">
+    <main class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-3.5 pt-3.5 pb-6 sm:px-6 sm:pt-4 sm:pb-8 lg:px-6 lg:pt-4.5 lg:pb-8 relative">
       <!-- Brief Crisp Page Transition Overlay (Auto-shown while browser loads next page) -->
       <div id="nav-loading-backdrop" style="display:none;" class="fixed inset-0 lg:left-64 z-40 bg-[#f4f5f9]/70 backdrop-blur-[1px] items-center justify-center pointer-events-none transition-opacity duration-150">
         <div class="bg-white border-2 border-[#92302e] shadow-xl px-5 py-3 flex items-center gap-3">

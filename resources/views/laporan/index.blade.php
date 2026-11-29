@@ -36,7 +36,7 @@
         'isSectionHeadWithoutForeman' => !empty($isSectionHeadWithoutForeman),
     ];
 @endphp
-<div class="space-y-6" x-data="laporanExportModal()" @keydown.escape.window="closeModal()">
+<div class="space-y-6 max-w-full overflow-x-hidden" x-data="laporanExportModal()" @keydown.escape.window="closeModal()">
 
     <!-- Header Section Card (Merah Musashi & Rounded-None) -->
     <div class="bg-gradient-to-r from-[#962226] via-[#92302e] to-[#781b1f] text-white rounded-none p-5 sm:p-6 border border-[#781b1f] shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
