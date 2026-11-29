@@ -2091,7 +2091,9 @@ class PenilaianController extends Controller
                 // Self-healing workflow status: Jika Section Head belum bertanda tangan dan belum menilai,
                 // status dokumen yang masih berada di bawah kendali Section Head dipastikan 'menunggu_section_head' atau 'menunggu_foreman'
                 if (!$hasSectionHeadSign && !$sectionHeadEvaluated && !in_array($docStatus, ['selesai', 'menunggu_div_head', 'menunggu_dept_head'])) {
-                    if ($isSelf && in_array($kodeForm, ['07-006-SH', '07-006-KARYAWAN'])) {
+                    if ($kodeForm === '07-006-SECRETARY' || str_contains(strtoupper((string)($k['seksi'] ?? '')), 'SECRETARY')) {
+                        $docStatus = 'menunggu_secretary';
+                    } elseif ($isSelf && in_array($kodeForm, ['07-006-SH', '07-006-KARYAWAN'])) {
                         $docStatus = 'menunggu_section_head';
                     } elseif ($requiresForeman && (!$hasForemanSign && !$foremanEvaluated)) {
                         $docStatus = 'menunggu_foreman';
@@ -3419,8 +3421,8 @@ class PenilaianController extends Controller
                         $canRevisi = in_array($status, ['menunggu_div_head', 'selesai']);
                     }
                 } elseif ($dokumen['nrp'] === $user->nrp) {
-                    // Evaluasi Mandiri Dept Head (Diri Sendiri) -> Mengisi Kolom 1 (Mandiri)
-                    if (in_array($status, ['menunggu_dept_head', 'draft', 'revisi']) && empty($ttdByLevel['foreman'])) {
+                    // Evaluasi Mandiri Dept Head / Secretary (Diri Sendiri) -> Mengisi Kolom 1 (Mandiri)
+                    if (in_array($status, ['menunggu_dept_head', 'menunggu_secretary', 'draft', 'revisi']) && empty($ttdByLevel['foreman'])) {
                         $canEditForeman = true;
                         $canSignForeman = true;
                     }
@@ -10947,11 +10949,14 @@ class PenilaianController extends Controller
                     }
                     $kodeForm = self::determineKodeForm($karyawan);
                     $isDiv = $kodeForm === '07-006-DIV' || ($karyawan['level_form'] ?? '') === 'DIV_HEAD' || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DIV HEAD') || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DIVISION HEAD');
+                    $isSecretaryInit = $kodeForm === '07-006-SECRETARY' || str_contains(strtoupper($karyawan['seksi'] ?? ''), 'SECRETARY');
                     $isDept = $kodeForm === '07-006-DH' || ($karyawan['level_form'] ?? '') === 'DEPT_HEAD' || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DEPT HEAD') || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DEPARTMENT HEAD');
                     $isSect = $kodeForm === '07-006-SH' || ($karyawan['level_form'] ?? '') === 'SECTION_HEAD' || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'SECTION HEAD') || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'SECT HEAD');
                     
                     if ($isDiv) {
                         $initialStatus = 'menunggu_div_head';
+                    } elseif ($isSecretaryInit) {
+                        $initialStatus = 'menunggu_secretary';
                     } elseif ($isDept) {
                         $initialStatus = 'menunggu_dept_head';
                     } elseif ($isSect) {
