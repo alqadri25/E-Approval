@@ -293,14 +293,14 @@
 
                 <div class="py-4 space-y-3 text-sm text-neutral-600">
                     <p>
-                        Untuk menjaga keamanan data dan persetujuan penilaian kerja di lingkungan PT Musashi Auto Parts Indonesia, pemulihan kata sandi dilakukan secara terpusat oleh <strong class="text-neutral-900">Superadmin / IT Administrator</strong>.
+                        Untuk menjaga keamanan data dan persetujuan penilaian kerja di lingkungan PT Musashi Auto Parts Indonesia, pemulihan kata sandi dilakukan secara terpusat oleh <strong class="text-neutral-900">Tim HR</strong>.
                     </p>
                     <div class="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1.5 text-xs">
                         <div class="font-semibold text-neutral-800">Langkah Pemulihan:</div>
                         <ul class="list-disc list-inside space-y-1 text-neutral-600 pl-1">
                             <li>Siapkan Nomor Registrasi Pokok (<strong class="text-neutral-800">NRP</strong>) Anda.</li>
-                            <li>Hubungi PIC IT Support atau Superadmin via pesan internal atau WhatsApp HR.</li>
-                            <li>Kata sandi sementara akan diterbitkan dan dikirimkan ke email internal Anda.</li>
+                            <li>Hubungi <strong class="text-neutral-800">Tim HR</strong> melalui <strong class="text-neutral-800">Gmail HR</strong> atau <strong class="text-neutral-800">WhatsApp HR</strong>.</li>
+                            <li>Kata sandi baru akan diproses dan dikirimkan ke email Anda.</li>
                         </ul>
                     </div>
                 </div>
