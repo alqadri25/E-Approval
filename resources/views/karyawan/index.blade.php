@@ -6,7 +6,7 @@
     uploadModal: false,
     showEditModal: false,
     newNrp: '',
-    existingNrps: @json($existingNrpsMap ?? []),
+    existingNrps: {{ \Illuminate\Support\Js::from($existingNrpsMap ?? []) }},
     get isNrpDuplicate() {
         const clean = (this.newNrp || '').trim().toLowerCase();
         return clean !== '' && Boolean(this.existingNrps && this.existingNrps[clean]);
