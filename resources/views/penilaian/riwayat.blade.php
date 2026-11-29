@@ -590,7 +590,7 @@
                                 </span>
                             @elseif($row['status'] === 'menunggu_dept_head')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">
-                                    Di Dept Head
+                                    Menunggu Dept Head
                                 </span>
                             @else
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
