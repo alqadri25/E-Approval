@@ -50,11 +50,12 @@
         </div>
 
         @php
-            $hideSyncSpreadsheetBtn = $user->isForeman()
+            $hideSyncSpreadsheetBtn = $user->isAdmin()
+                || $user->isForeman()
                 || $user->isSectionHead()
                 || $user->isDepartmentHead()
                 || $user->isDivisionHead()
-                || in_array(strtolower((string)$user->role), ['foreman', 'ketua', 'section_head', 'section', 'sechead', 'dept_head', 'department_head', 'div_head', 'division_head']);
+                || in_array(strtolower((string)$user->role), ['admin', 'foreman', 'ketua', 'section_head', 'section', 'sechead', 'dept_head', 'department_head', 'div_head', 'division_head']);
         @endphp
         <!-- Action Export Buttons -->
         <div class="flex flex-wrap items-center gap-2">
