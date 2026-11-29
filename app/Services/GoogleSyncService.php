@@ -1848,6 +1848,9 @@ class GoogleSyncService
     {
         $allKaryawan = DB::table('karyawan')->get()->map(fn($k) => (array)$k)->toArray();
         if (empty($allKaryawan)) {
+            if (Schema::hasTable('targetdivision')) {
+                DB::table('targetdivision')->delete();
+            }
             return [];
         }
 
@@ -2005,6 +2008,9 @@ class GoogleSyncService
     {
         $allKaryawan = DB::table('karyawan')->get()->map(fn($k) => (array)$k)->toArray();
         if (empty($allKaryawan)) {
+            if (Schema::hasTable('targetdivision')) {
+                DB::table('targetdivision')->delete();
+            }
             return [];
         }
 

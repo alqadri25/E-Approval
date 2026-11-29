@@ -2792,11 +2792,19 @@ class AdminController extends Controller
         $savedDivTargetRaw = DB::table('pengaturan')->where('key', 'target_kuota_divisi_07006')->value('value');
         $savedDivTarget = $savedDivTargetRaw ? json_decode($savedDivTargetRaw, true) : null;
 
-        $targetS = $savedDivTarget['S'] ?? max(0, (int)round($totalKaryawan07006 * 0.10));
-        $targetA = $savedDivTarget['A'] ?? max(0, (int)round($totalKaryawan07006 * 0.30));
-        $targetB = $savedDivTarget['B'] ?? max(0, (int)round($totalKaryawan07006 * 0.30));
-        $targetC = $savedDivTarget['C'] ?? max(0, (int)round($totalKaryawan07006 * 0.20));
-        $targetK = $savedDivTarget['K'] ?? max(0, $totalKaryawan07006 - ($targetS + $targetA + $targetB + $targetC));
+        if ($totalKaryawan07006 === 0) {
+            $targetS = 0;
+            $targetA = 0;
+            $targetB = 0;
+            $targetC = 0;
+            $targetK = 0;
+        } else {
+            $targetS = $savedDivTarget['S'] ?? max(0, (int)round($totalKaryawan07006 * 0.10));
+            $targetA = $savedDivTarget['A'] ?? max(0, (int)round($totalKaryawan07006 * 0.30));
+            $targetB = $savedDivTarget['B'] ?? max(0, (int)round($totalKaryawan07006 * 0.30));
+            $targetC = $savedDivTarget['C'] ?? max(0, (int)round($totalKaryawan07006 * 0.20));
+            $targetK = $savedDivTarget['K'] ?? max(0, $totalKaryawan07006 - ($targetS + $targetA + $targetB + $targetC));
+        }
         $totalTarget = $targetS + $targetA + $targetB + $targetC + $targetK;
 
         $globalTarget = [
@@ -2809,8 +2817,12 @@ class AdminController extends Controller
         ];
 
         // Retrieve Division breakdown from database table targetdivision
-        $dbDivRows = DB::table('targetdivision')->where('divisi', '!=', 'TOTAL')->orderBy('divisi')->get();
-        $totalRow = DB::table('targetdivision')->where('divisi', 'TOTAL')->first();
+        $dbDivRows = $totalKaryawan07006 === 0
+            ? collect()
+            : DB::table('targetdivision')->where('divisi', '!=', 'TOTAL')->orderBy('divisi')->get();
+        $totalRow = $totalKaryawan07006 === 0
+            ? null
+            : DB::table('targetdivision')->where('divisi', 'TOTAL')->first();
 
         $totalActual = $totalRow ? (int)$totalRow->total_actual : 0;
         $totalBelum = max(0, $totalKaryawan07006 - $totalActual);
