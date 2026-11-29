@@ -1937,7 +1937,7 @@ class KaryawanController extends Controller
                         $docStatus = 'menunggu_div_head';
                     } elseif ($isDeptEmpNew) {
                         $docStatus = 'menunggu_dept_head';
-                    } elseif (PenilaianController::requiresForemanStage($employeeRecord, $determinedKodeEmp, null)) {
+                    } elseif (PenilaianController::requiresForemanStage($newEmployee, $determinedKodeNew, null)) {
                         $docStatus = 'menunggu_foreman';
                     } else {
                         $docStatus = 'menunggu_section_head';
