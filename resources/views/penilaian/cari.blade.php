@@ -582,9 +582,23 @@
                             <td class="py-2.5 px-3 border-b border-r border-slate-200 whitespace-nowrap">
                                 <div class="space-y-1">
                                     @if($isSelf)
+                                        @php
+                                            $isForemanSelfUser = $user->isForeman() || in_array($user->role, ['foreman', 'ketua']);
+                                            $isForemanSelfSubmitted = $isForemanSelfUser
+                                                && !in_array($sub['status'], ['belum_ada', '', null, 'draft', 'revisi', 'menunggu_foreman'], true)
+                                                && ($sub['has_foreman_sign'] || in_array($sub['status'], ['menunggu_section_head', 'menunggu_dept_head', 'menunggu_div_head'], true));
+                                        @endphp
                                         @if($sub['status'] === 'selesai')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">
                                                 ✓ Selesai
+                                            </span>
+                                        @elseif($sub['status'] === 'revisi')
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-rose-50 text-rose-800 border border-rose-300 rounded-none inline-flex items-center whitespace-nowrap">
+                                                ↩️ Perlu Revisi
+                                            </span>
+                                        @elseif($isForemanSelfSubmitted)
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">
+                                                ✓ Selesai Dinilai Foreman
                                             </span>
                                         @elseif($sub['status'] === 'menunggu_div_head')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-teal-50 text-teal-800 border border-teal-300 rounded-none inline-flex items-center whitespace-nowrap">
@@ -718,7 +732,18 @@
                                                 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300
                                             @endif">
                                             @if($isSelf)
-                                                <span>{{ $sub['status'] === 'selesai' ? '👁️ Lihat Form Mandiri (Selesai)' : '✍️ Nilai Mandiri' }}</span>
+                                                @php
+                                                    $isForemanSelfActionSubmitted = ($user->isForeman() || in_array($user->role, ['foreman', 'ketua']))
+                                                        && !in_array($sub['status'], ['belum_ada', '', null, 'draft', 'revisi', 'menunggu_foreman'], true)
+                                                        && ($sub['has_foreman_sign'] || in_array($sub['status'], ['menunggu_section_head', 'menunggu_dept_head', 'menunggu_div_head'], true));
+                                                @endphp
+                                                @if($sub['status'] === 'selesai')
+                                                    <span>👁️ Lihat Form Mandiri (Selesai)</span>
+                                                @elseif($isForemanSelfActionSubmitted)
+                                                    <span>👁️ Buka Formulir</span>
+                                                @else
+                                                    <span>✍️ Nilai Mandiri</span>
+                                                @endif
                                             @elseif(!empty($sub['is_kj_locked']) && $sub['status'] !== 'selesai')
                                                 <span>🔒 Buka Form (Kuota {{ $sub['quota_kj'] ?? $sub['kj'] }} Penuh)</span>
                                             @elseif($user->isDepartmentHead())
