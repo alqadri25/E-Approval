@@ -732,11 +732,16 @@
                                                     $isForemanSelfActionSubmitted = ($user->isForeman() || in_array($user->role, ['foreman', 'ketua']))
                                                         && !in_array($sub['status'], ['belum_ada', '', null, 'draft', 'revisi', 'menunggu_foreman'], true)
                                                         && ($sub['has_foreman_sign'] || in_array($sub['status'], ['menunggu_section_head', 'menunggu_dept_head', 'menunggu_div_head'], true));
+                                                    $isDeptHeadSelfActionSubmitted = $user->isDepartmentHead()
+                                                        && !in_array($sub['status'], ['belum_ada', '', null, 'draft', 'revisi', 'menunggu_foreman', 'menunggu_section_head', 'menunggu_dept_head'], true)
+                                                        && (!empty($sub['has_dept_head_sign']) || !empty($sub['has_foreman_sign']) || $sub['status'] === 'menunggu_div_head');
                                                 @endphp
                                                 @if($sub['status'] === 'selesai')
                                                     <span>👁️ Lihat Form Mandiri (Selesai)</span>
                                                 @elseif($isForemanSelfActionSubmitted)
                                                     <span>👁️ Buka Formulir</span>
+                                                @elseif($isDeptHeadSelfActionSubmitted)
+                                                    <span>👁️ Buka Form Penilaian</span>
                                                 @else
                                                     <span>✍️ Nilai Mandiri</span>
                                                 @endif
