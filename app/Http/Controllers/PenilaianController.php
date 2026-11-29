@@ -49,19 +49,7 @@ class PenilaianController extends Controller
                 return strcasecmp($k['nrp'] ?? '', $user->nrp) === 0;
             });
         } elseif ($user->isForeman()) {
-            $userKaryawan = DB::table('karyawan')->where('nrp', $user->nrp)->first();
-            $isForemanAbove5 = $userKaryawan ? self::isForemanAboveKj5($userKaryawan) : false;
-
-            $mySubordinates = array_filter($allKaryawan, function ($k) use ($user, $isForemanAbove5) {
-                if (!empty($k['nrp_foreman']) && strcasecmp($k['nrp_foreman'], $user->nrp) === 0) {
-                    return true;
-                }
-                // Jika Foreman KJ 5 ke atas (KJ > 5), dia TIDAK boleh melihat penilaian dirinya sendiri!
-                if ($isForemanAbove5) {
-                    return false;
-                }
-                return strcasecmp($k['nrp'] ?? '', $user->nrp) === 0;
-            });
+            $mySubordinates = array_filter($allKaryawan, fn ($k) => $user->matchesForemanScope($k));
         } elseif ($user->isSectionHead()) {
             $mySubordinates = array_filter($allKaryawan, fn ($k) => $user->matchesSectionHeadScope($k));
         } elseif ($isDeptHeadUser) {
