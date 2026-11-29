@@ -669,6 +669,8 @@
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Selesai</span>
                                         @elseif($sub['status'] === 'revisi')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-rose-50 text-rose-800 border border-rose-300 rounded-none inline-flex items-center whitespace-nowrap">↩️ Perlu Revisi</span>
+                                        @elseif($sub['status'] === 'menunggu_div_head')
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-teal-50 text-teal-800 border border-teal-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Terkirim ke Div Head</span>
                                         @elseif($sub['section_head_evaluated'] || $sub['has_section_head_sign'])
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Terkirim ke Dept Head</span>
                                         @elseif(!empty($sub['is_waiting_foreman']) || $sub['status'] === 'menunggu_foreman')
@@ -735,12 +737,15 @@
                                                     $isDeptHeadSelfActionSubmitted = $user->isDepartmentHead()
                                                         && !in_array($sub['status'], ['belum_ada', '', null, 'draft', 'revisi', 'menunggu_foreman', 'menunggu_section_head', 'menunggu_dept_head'], true)
                                                         && (!empty($sub['has_dept_head_sign']) || !empty($sub['has_foreman_sign']) || $sub['status'] === 'menunggu_div_head');
+                                                    $isSectionHeadSelfActionSubmitted = $user->isSectionHead()
+                                                        && !in_array($sub['status'], ['belum_ada', '', null, 'draft', 'revisi', 'menunggu_foreman', 'menunggu_section_head'], true)
+                                                        && (!empty($sub['has_section_head_sign']) || !empty($sub['has_foreman_sign']) || in_array($sub['status'], ['menunggu_dept_head', 'menunggu_div_head'], true));
                                                 @endphp
                                                 @if($sub['status'] === 'selesai')
                                                     <span>👁️ Lihat Form Mandiri (Selesai)</span>
                                                 @elseif($isForemanSelfActionSubmitted)
                                                     <span>👁️ Buka Formulir</span>
-                                                @elseif($isDeptHeadSelfActionSubmitted)
+                                                @elseif($isDeptHeadSelfActionSubmitted || $isSectionHeadSelfActionSubmitted)
                                                     <span>👁️ Buka Form Penilaian</span>
                                                 @else
                                                     <span>✍️ Nilai Mandiri</span>
