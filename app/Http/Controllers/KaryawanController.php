@@ -2046,7 +2046,9 @@ class KaryawanController extends Controller
                 $parts[] = "{$overrideStats['accounts_updated']} akun disesuaikan dari Excel";
             }
 
-            $successMsg = "Berhasil mengimpor sheet (" . implode(', ', $parts) . ") dan menyinkronkan ke Master Karyawan, Manajemen Akun & Spreadsheet!{$msgDuplicates}";
+            $successMsg = $user->isSuperadmin()
+                ? "Berhasil mengimpor sheet (" . implode(', ', $parts) . ") dan menyinkronkan ke Master Karyawan, Manajemen Akun & Spreadsheet!{$msgDuplicates}"
+                : "Berhasil mengimpor data (" . implode(', ', $parts) . ") ke Master Karyawan & Manajemen Akun!{$msgDuplicates}";
 
             \App\Services\GoogleSyncService::markLocalWritePending(45);
             $tablesToSync = ($imported > 0 || $updatedExisting > 0 || ($overrideStats['accounts_updated'] ?? 0) > 0)
@@ -2583,6 +2585,10 @@ class KaryawanController extends Controller
             'kuota_departemen',
         ]);
 
-        return redirect()->route('admin.karyawan')->with('success', "Berhasil menghapus {$deletedCount} data karyawan ({$scopeDescription}) secara massal beserta seluruh dokumen penilaian terkait dan menyinkronkannya ke Google Spreadsheet!");
+        $bulkMsg = $user->isSuperadmin()
+            ? "Berhasil menghapus {$deletedCount} data karyawan ({$scopeDescription}) secara massal beserta seluruh dokumen penilaian terkait dan menyinkronkannya ke Google Spreadsheet!"
+            : "Berhasil menghapus {$deletedCount} data karyawan ({$scopeDescription}) secara massal beserta seluruh dokumen penilaian terkait!";
+
+        return redirect()->route('admin.karyawan')->with('success', $bulkMsg);
     }
 }
