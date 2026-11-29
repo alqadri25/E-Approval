@@ -504,7 +504,7 @@
                                 </span>
                             @elseif($row['status_raw'] === 'menunggu_section_head')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
-                                    Proses Section Head
+                                    Proses Sect Head
                                 </span>
                             @elseif($row['status_raw'] === 'menunggu_foreman')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
@@ -516,7 +516,7 @@
                                 </span>
                             @else
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-none text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                                    {{ !empty($row['has_foreman_col']) ? 'Proses Foreman' : 'Proses Section Head' }}
+                                    {{ !empty($row['has_foreman_col']) ? 'Proses Foreman' : 'Proses Sect Head' }}
                                 </span>
                             @endif
                         </td>
