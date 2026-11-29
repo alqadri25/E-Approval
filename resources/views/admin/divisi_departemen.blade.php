@@ -49,7 +49,9 @@
                 <span class="text-2xl font-black text-slate-900">{{ $totalKaryawanPerusahaan }}</span>
                 <span class="text-xs font-medium text-slate-500">karyawan</span>
             </div>
+            @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
             <span class="text-[10px] text-slate-400 mt-0.5 block truncate">Sesuai Master DATA PK</span>
+            @endif
         </div>
 
         <!-- Card 2: Divisi Induk -->
@@ -59,7 +61,9 @@
                 <span class="text-2xl font-black text-slate-900">{{ count($divisiOptions) }}</span>
                 <span class="text-xs font-medium text-slate-500">divisi</span>
             </div>
+            @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
             <span class="text-[10px] text-slate-400 mt-0.5 block truncate">{{ !empty($divisiOptions) ? implode(', ', $divisiOptions) : '-' }}</span>
+            @endif
         </div>
 
         <!-- Card 3: Departemen Terdaftar -->
@@ -69,9 +73,11 @@
                 <span class="text-2xl font-black text-slate-900">{{ count($departemenList) }}</span>
                 <span class="text-xs font-medium text-slate-500">departemen</span>
             </div>
+            @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
             <span class="text-[10px] text-slate-400 mt-0.5 block truncate">
                 {{ !empty($departemenList) ? implode(' • ', array_column($departemenList, 'kode')) : '-' }}
             </span>
+            @endif
         </div>
 
         <!-- Card 4: Seksi / Section -->
@@ -81,9 +87,11 @@
                 <span class="text-2xl font-black text-slate-900">{{ count($uniqueSections) }}</span>
                 <span class="text-xs font-medium text-slate-500">seksi</span>
             </div>
+            @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
             <span class="text-[10px] text-slate-400 mt-0.5 block truncate">
                 {{ !empty($uniqueSections) ? implode(', ', array_keys($uniqueSections)) : '-' }}
             </span>
+            @endif
         </div>
     </div>
 
