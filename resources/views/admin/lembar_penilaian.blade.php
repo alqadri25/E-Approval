@@ -56,6 +56,7 @@
         </div>
     </div>
 
+    @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
     <!-- Alert Sinkronisasi Otomatis Real-Time -->
     <div class="bg-amber-50 border border-amber-300 p-3 sm:p-4 text-xs text-amber-900 rounded-none flex items-start gap-3 shadow-xs">
         <span class="text-base leading-none">💡</span>
@@ -66,6 +67,7 @@
             langsung tercermin secara otomatis pada lembar formulir di bawah ini. Anda juga dapat memilih karyawan manapun dari daftar 180 data resmi untuk melihat lembar penilaian aslinya, mencoba memilih kriteria rubrik manual, atau mengunduh PDF resminya.
         </div>
     </div>
+    @endif
 
     <!-- Tab Selector: Jenis Formulir yang Digunakan (Desain Siku Tegas Sesuai Standar Musashi) -->
     <div class="bg-white border border-slate-300 p-3 sm:p-4 shadow-sm rounded-none space-y-3">
