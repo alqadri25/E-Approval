@@ -148,17 +148,13 @@ class SuperAdminController extends Controller
         }
 
 
-        // Sinkronisasi penuh & cleanup hanya jika diminta via ?sync=1 atau database user masih kosong
-        $shouldSync = $request->boolean('sync') || User::count() === 0;
-        if ($shouldSync) {
-            try {
-                \App\Services\GoogleSyncService::syncOperationalTablesFromGoogle(true);
-            } catch (\Throwable $e) {}
+        // Selaraskan otomatis dengan Google Spreadsheet (karyawan & users); jika ?sync=1 paksa tarik terbaru dan bersihkan sisa non-struktural
+        $forceSync = $request->boolean('sync') || User::count() === 0;
+        try {
+            \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet($forceSync);
+        } catch (\Throwable $e) {}
 
-            try {
-                \App\Services\GoogleSyncService::syncUsersFromSpreadsheet(true);
-            } catch (\Throwable $e) {}
-
+        if ($forceSync) {
             $cleanup = \App\Services\AccountSyncService::cleanupPhantomLeadershipAccounts();
             if (!empty($cleanup['deleted_count']) && $cleanup['deleted_count'] > 0) {
                 foreach ($cleanup['deleted_nrps'] as $idx => $delNrp) {
@@ -166,7 +162,6 @@ class SuperAdminController extends Controller
                     \App\Services\GoogleSyncService::syncUserDeleteRowAsync($delNrp, $delEmail);
                 }
             }
-            \App\Services\AccountSyncService::syncLeadershipAccountsFromKaryawan();
         }
 
         $allUsers = User::orderBy('id', 'asc')->get();
@@ -615,6 +610,8 @@ class SuperAdminController extends Controller
      */
     private function syncUserToMasterAndSpreadsheet(User $targetUser, ?string $oldNrp = null, bool $createKaryawanIfMissing = true): void
     {
+        \App\Services\GoogleSyncService::markLocalWritePending();
+
         try {
             \App\Services\GoogleSyncService::syncUserUpsertRow($targetUser);
         } catch (\Throwable $e) {}
@@ -758,9 +755,14 @@ class SuperAdminController extends Controller
         $targetUser->aktif = $targetUser->aktif ? 0 : 1;
         $targetUser->save();
 
+        \App\Services\GoogleSyncService::markLocalWritePending();
         try {
             \App\Services\GoogleSyncService::syncUserUpsertRow($targetUser);
         } catch (\Throwable $e) {}
+        try {
+            app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
+        } catch (\Throwable $e) {}
+        Cache::forget('sheet_all_users');
 
         $statusText = $targetUser->aktif ? 'diaktifkan' : 'dinonaktifkan';
         return redirect()->back()->with('success', "Akun user '{$targetUser->nama}' berhasil {$statusText}.");
@@ -795,6 +797,7 @@ class SuperAdminController extends Controller
         $targetUser->password_hash = Hash::make($defaultPassword);
         $targetUser->save();
 
+        \App\Services\GoogleSyncService::markLocalWritePending();
         try {
             \App\Services\GoogleSyncService::syncUserUpsertRow($targetUser);
         } catch (\Throwable $e) {}
@@ -833,6 +836,12 @@ class SuperAdminController extends Controller
         $delNrp = (string)($targetUser->nrp ?? '');
         $delEmail = (string)($targetUser->email ?? '');
         $targetUser->delete();
+
+        \App\Services\GoogleSyncService::markLocalWritePending();
+        try {
+            app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
+        } catch (\Throwable $e) {}
+        Cache::forget('sheet_all_users');
 
         try {
             \App\Services\GoogleSyncService::syncUserDeleteRowAsync($delNrp, $delEmail);
@@ -931,12 +940,12 @@ class SuperAdminController extends Controller
             abort(403, 'Akses terbatas untuk Admin dan Super Admin.');
         }
 
-        // 1. Tarik pembaruan password dan user dari sheet 'users' Google Spreadsheet
+        // 1. Tarik & selaraskan data Master Karyawan serta Users terbaru dari Google Spreadsheet
         try {
-            \App\Services\GoogleSyncService::syncUsersFromSpreadsheet(true);
+            \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet(true);
         } catch (\Throwable $e) {}
 
-        // 2. Selaraskan akun kepemimpinan dari Master Karyawan
+        // 2. Selaraskan akun kepemimpinan hanya untuk Master Karyawan yang masih ada di Spreadsheet/DB
         $result = \App\Services\AccountSyncService::syncLeadershipAccountsFromKaryawan();
         \Illuminate\Support\Facades\Cache::flush();
 
@@ -1027,8 +1036,8 @@ class SuperAdminController extends Controller
     {
         /** @var User $currentUser */
         $currentUser = Auth::user();
-        if (!$currentUser->isSuperadmin()) {
-            abort(403, 'Akses terbatas untuk Super Admin.');
+        if (!$currentUser->isSuperadmin() && !$currentUser->isAdmin()) {
+            abort(403, 'Akses terbatas untuk Admin dan Super Admin.');
         }
 
         $result = \App\Services\GoogleSyncService::syncFromGoogle(

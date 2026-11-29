@@ -886,6 +886,7 @@ class KaryawanController extends Controller
         } catch (\Throwable $e) {}
 
         // Sinkronisasi tambah karyawan & dokumen ke Google Spreadsheet secara background non-blocking (< 5ms)
+        \App\Services\GoogleSyncService::markLocalWritePending();
         \App\Services\GoogleSyncService::syncEmployeeRowAsync('upsert', $newEmployee['nrp']);
         \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users']);
 
@@ -2031,6 +2032,7 @@ class KaryawanController extends Controller
             $successMsg = "Berhasil mengimpor sheet (" . implode(', ', $parts) . ") dan menyinkronkan ke Master Karyawan, Manajemen Akun & Spreadsheet!{$msgDuplicates}";
 
             // Sync to Google Spreadsheet
+            \App\Services\GoogleSyncService::markLocalWritePending();
             $tablesToSync = ($imported > 0 || $updatedExisting > 0)
                 ? ['karyawan', 'dokumen', 'users', 'tanda_tangan']
                 : ['users'];
@@ -2326,6 +2328,7 @@ class KaryawanController extends Controller
         \Illuminate\Support\Facades\Cache::put('last_google_operational_sync', true, 60);
 
         // Background Drive PDF deletion, phantom account cleanup, and Google Spreadsheet sync (< 5ms)
+        \App\Services\GoogleSyncService::markLocalWritePending();
         \App\Services\GoogleSyncService::syncEmployeeRowAsync('delete', $nrp);
         \App\Services\GoogleSyncService::syncTablesAsync([
             'karyawan',
@@ -2527,6 +2530,7 @@ class KaryawanController extends Controller
         \Illuminate\Support\Facades\Cache::put('last_google_operational_sync', true, 60);
 
         // Background Drive PDF deletion, phantom account cleanup, and Google Spreadsheet sync (< 5ms)
+        \App\Services\GoogleSyncService::markLocalWritePending();
         \App\Services\GoogleSyncService::syncTablesAsync([
             'karyawan',
             'dokumen',

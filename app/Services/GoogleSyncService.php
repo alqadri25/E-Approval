@@ -349,52 +349,36 @@ class GoogleSyncService
                 if ($response->successful()) {
                     $json = $response->json();
                     $data = $json['data'] ?? [];
-                    $empRows = $data['karyawan'] ?? ($data['Master Karyawan'] ?? []);
+                    $hasKaryawanKey = array_key_exists('karyawan', $data) || array_key_exists('Master Karyawan', $data);
+                    $hasUsersKey = array_key_exists('users', $data);
+                    $empRows = $hasKaryawanKey ? ($data['karyawan'] ?? ($data['Master Karyawan'] ?? [])) : null;
+                    $userRows = $hasUsersKey ? ($data['users'] ?? []) : null;
 
-                    if (is_array($empRows)) {
-                        $pulledRowsCount = count($empRows);
+                    if ($hasKaryawanKey || $hasUsersKey) {
+                        if (is_array($empRows)) {
+                            $pulledRowsCount = count($empRows);
+                        }
                         $syncSource = "Google Apps Script & Spreadsheet (ID: {$targetSpreadsheet})";
 
-                        $karyawanCols = Schema::getColumnListing('karyawan');
-                        $karyawanColSet = array_flip($karyawanCols);
-
-                        DB::transaction(function () use ($empRows, $karyawanColSet) {
-                            $systemAccountNrps = User::whereIn('role', ['admin', 'superadmin'])->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
-                            $sheetNrps = [];
-                            foreach ($empRows as $row) {
-                                $nrp = trim((string)($row['nrp'] ?? ''));
-                                if ($nrp === '') continue;
-                                $jabUpper = strtoupper(trim((string)($row['jabatan'] ?? '')));
-                                if (in_array(strtolower($nrp), $systemAccountNrps, true) || in_array($jabUpper, ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'], true)) {
-                                    continue;
-                                }
-                                $sheetNrps[] = $nrp;
-
-                                $cleanRow = [];
-                                foreach ($row as $k => $v) {
-                                    $kLower = strtolower(trim((string)$k));
-                                    if (isset($karyawanColSet[$kLower])) {
-                                        $cleanRow[$kLower] = $v;
-                                    }
-                                }
-                                if (!empty($cleanRow)) {
-                                    DB::table('karyawan')->updateOrInsert(['nrp' => $nrp], $cleanRow);
-                                }
-                            }
-
-                            // Jangan hapus secara destruktif karyawan lokal agar karyawan baru tidak terhapus
-                        });
+                        // Mirror karyawan & users strictly so rows deleted/cleared in Spreadsheet are deleted locally too
+                        self::applyKaryawanAndUsersMirrorFromSheet(
+                            is_array($empRows) ? $empRows : null,
+                            is_array($userRows) ? $userRows : null
+                        );
 
                         // Also sync documents from spreadsheet if present
-                        if (!empty($data['dokumen']) && is_array($data['dokumen'])) {
+                        $activeKaryawanNrps = DB::table('karyawan')->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
+                        if (!empty($activeKaryawanNrps) && !empty($data['dokumen']) && is_array($data['dokumen'])) {
                             $docCols = Schema::getColumnListing('dokumen');
                             $docColSet = array_flip($docCols);
 
-                            DB::transaction(function () use ($data, $docColSet) {
+                            DB::transaction(function () use ($data, $docColSet, $activeKaryawanNrps) {
                                 foreach ($data['dokumen'] as $docRow) {
                                     $id = trim((string)($docRow['id'] ?? ''));
                                     $nrp = trim((string)($docRow['nrp'] ?? ''));
-                                    if ($id === '' && $nrp === '') continue;
+                                    if (($id === '' && $nrp === '') || ($nrp !== '' && !in_array(strtolower($nrp), $activeKaryawanNrps, true))) {
+                                        continue;
+                                    }
 
                                     $cleanDoc = [];
                                     foreach ($docRow as $k => $v) {
@@ -452,66 +436,10 @@ class GoogleSyncService
                             }
                         }
 
-                        // Sync users from spreadsheet if present (including custom passwords!)
-                        if (!empty($data['users']) && is_array($data['users'])) {
-                            foreach ($data['users'] as $uRow) {
-                                $uEmail = strtolower(trim((string)($uRow['email'] ?? '')));
-                                $uNrp = trim((string)($uRow['nrp'] ?? ''));
-                                if ($uEmail === '' && $uNrp === '') continue;
-
-                                $existing = null;
-                                if ($uNrp !== '') {
-                                    $existing = DB::table('app_users')->where('nrp', $uNrp)->first();
-                                }
-                                if (!$existing && $uEmail !== '') {
-                                    $existing = DB::table('app_users')->where('email', $uEmail)->first();
-                                }
-
-                                $rawPw = trim((string)($uRow['password'] ?? ''));
-                                $nama = trim((string)($uRow['nama'] ?? ''));
-                                $role = trim((string)($uRow['role'] ?? ''));
-                                $dept = trim((string)($uRow['departemen'] ?? ''));
-                                $divisi = trim((string)($uRow['divisi'] ?? ''));
-                                $aktif = isset($uRow['aktif']) ? (int)$uRow['aktif'] : 1;
-                                $barcodeVal = trim((string)($uRow['barcodettd'] ?? ($uRow['ttdbarcode'] ?? '')));
-
-                                $updateData = [];
-                                if ($rawPw !== '') {
-                                    $updateData['password'] = $rawPw;
-                                    $updateData['password_hash'] = Hash::make($rawPw);
-                                }
-                                if ($nama !== '') $updateData['nama'] = $nama;
-                                if ($role !== '') $updateData['role'] = $role;
-                                if ($dept !== '') $updateData['departemen'] = $dept;
-                                if ($divisi !== '') $updateData['divisi'] = $divisi;
-                                $updateData['aktif'] = $aktif;
-                                if ($barcodeVal !== '') {
-                                    $updateData['barcodettd'] = $barcodeVal;
-                                    $updateData['ttdbarcode'] = $barcodeVal;
-                                }
-
-                                if ($existing) {
-                                    if (!empty($updateData)) {
-                                        DB::table('app_users')->where('id', $existing->id)->update($updateData);
-                                    }
-                                } else {
-                                    $updateData['nrp'] = $uNrp ?: null;
-                                    $updateData['email'] = $uEmail ?: ($uNrp . '@musashi.id');
-                                    $updateData['nama'] = $nama ?: ('User ' . $uNrp);
-                                    $updateData['role'] = $role ?: 'foreman';
-                                    $updateData['divisi'] = $divisi ?: 'ALL';
-                                    $updateData['departemen'] = $dept ?: 'ALL';
-                                    $updateData['password'] = $rawPw ?: null;
-                                    $updateData['password_hash'] = Hash::make($rawPw ?: 'password123');
-                                    $updateData['created_at'] = now();
-                                    $updateData['updated_at'] = now();
-                                    DB::table('app_users')->insert($updateData);
-                                }
-                            }
+                        // Only auto-generate missing leadership accounts from karyawan if sheet 'users' wasn't returned
+                        if (!$hasUsersKey) {
+                            AccountSyncService::syncLeadershipAccountsFromKaryawan();
                         }
-
-                        // Auto-generate leadership accounts for the pulled employees only if missing
-                        AccountSyncService::syncLeadershipAccountsFromKaryawan();
 
                         // Sync pengaturan from Google Spreadsheet if present
                         $settingRows = $data['pengaturan'] ?? [];
@@ -1063,8 +991,287 @@ class GoogleSyncService
     }
 
     /**
+     * Mark that a local web UI write occurred so immediate redirect loads do not pull stale data while async push runs.
+     */
+    public static function markLocalWritePending(int $seconds = 15): void
+    {
+        Cache::put('google_local_write_pending', true, $seconds);
+        Cache::forget('last_karyawan_users_mirror_sync');
+        Cache::forget('last_sheet_users_pull_time');
+    }
+
+    /**
+     * Strictly mirror Google Spreadsheet 'karyawan' and 'users' tables into local database.
+     * Any employee or user deleted/emptied in Google Spreadsheet is pruned from local database and caches.
+     */
+    public static function applyKaryawanAndUsersMirrorFromSheet(?array $empRows, ?array $userRows): array
+    {
+        $stats = ['karyawan_synced' => false, 'users_synced' => false, 'karyawan_count' => null, 'users_count' => null];
+
+        if ($empRows !== null) {
+            $karyawanCols = Schema::getColumnListing('karyawan');
+            $karyawanColSet = array_flip($karyawanCols);
+            $systemAccountNrps = User::whereIn('role', ['admin', 'superadmin'])->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
+
+            DB::transaction(function () use ($empRows, $karyawanColSet, $systemAccountNrps) {
+                $sheetNrpsLower = [];
+                foreach ($empRows as $row) {
+                    $nrp = trim((string)($row['nrp'] ?? ''));
+                    if ($nrp === '') continue;
+                    $jabUpper = strtoupper(trim((string)($row['jabatan'] ?? '')));
+                    if (in_array(strtolower($nrp), $systemAccountNrps, true) || in_array($jabUpper, ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'], true)) {
+                        continue;
+                    }
+                    $sheetNrpsLower[] = strtolower($nrp);
+
+                    $cleanRow = [];
+                    foreach ($row as $k => $v) {
+                        $kLower = strtolower(trim((string)$k));
+                        if (isset($karyawanColSet[$kLower])) {
+                            $cleanRow[$kLower] = $v;
+                        }
+                    }
+                    if (!empty($cleanRow)) {
+                        DB::table('karyawan')->updateOrInsert(['nrp' => $nrp], $cleanRow);
+                    }
+                }
+
+                $sheetNrpsLookup = array_flip(array_unique($sheetNrpsLower));
+                $nrpsToDelete = DB::table('karyawan')->pluck('nrp')
+                    ->filter(fn($n) => !isset($sheetNrpsLookup[strtolower(trim((string)$n))]))
+                    ->values()->toArray();
+
+                if (empty($sheetNrpsLower)) {
+                    DB::table('karyawan')->delete();
+                    $docIds = DB::table('dokumen')->pluck('id')->toArray();
+                    if (!empty($docIds)) {
+                        foreach (['nilai', 'indikator', 'tanda_tangan', 'signature', 'history_status'] as $childTbl) {
+                            if (Schema::hasTable($childTbl)) DB::table($childTbl)->whereIn('dokumen_id', $docIds)->delete();
+                        }
+                        DB::table('dokumen')->delete();
+                    }
+                } elseif (!empty($nrpsToDelete)) {
+                    DB::table('karyawan')->whereIn('nrp', $nrpsToDelete)->delete();
+                    $orphanDocIds = DB::table('dokumen')->whereIn('nrp', $nrpsToDelete)->pluck('id')->toArray();
+                    if (!empty($orphanDocIds)) {
+                        foreach (['nilai', 'indikator', 'tanda_tangan', 'signature', 'history_status'] as $childTbl) {
+                            if (Schema::hasTable($childTbl)) DB::table($childTbl)->whereIn('dokumen_id', $orphanDocIds)->delete();
+                        }
+                        DB::table('dokumen')->whereIn('id', $orphanDocIds)->delete();
+                    }
+                }
+            });
+
+            try {
+                $repo = app(\App\Contracts\SheetRepositoryInterface::class);
+                $repo->clearCache('karyawan');
+                $repo->clearCache('dokumen');
+                $repo->clearCache('nilai');
+                $repo->clearCache('indikator');
+                $repo->clearCache('tanda_tangan');
+            } catch (\Throwable $e) {}
+            Cache::forget('sheet_all_karyawan');
+            Cache::forget('sheet_all_dokumen');
+            Cache::forget('sheet_all_nilai');
+            Cache::forget('sheet_all_indikator');
+            Cache::forget('sheet_all_tanda_tangan');
+
+            $stats['karyawan_synced'] = true;
+            $stats['karyawan_count'] = DB::table('karyawan')->count();
+        }
+
+        if ($userRows !== null) {
+            DB::transaction(function () use ($userRows) {
+                $keptUserIds = [];
+                $sheetAdminCount = 0;
+
+                foreach ($userRows as $u) {
+                    $nrp = trim((string)($u['nrp'] ?? ''));
+                    $email = AccountSyncService::normalizeValidEmail($u['email'] ?? '');
+                    $rawEmailFallback = strtolower(trim((string)($u['email'] ?? '')));
+                    $lookupEmail = $email !== '' ? $email : $rawEmailFallback;
+                    if ($nrp === '' && ($lookupEmail === '' || $lookupEmail === '-')) {
+                        continue;
+                    }
+
+                    $role = trim((string)($u['role'] ?? ''));
+                    $roleLower = strtolower($role);
+                    if ($roleLower === 'secretary') {
+                        $role = 'department_head';
+                        $roleLower = 'department_head';
+                    }
+                    $allowedRoles = ['superadmin', 'admin', 'hr', 'foreman', 'ketua', 'section_head', 'sechead', 'department_head', 'dept_head', 'division_head', 'div_head'];
+                    if ($roleLower !== '' && !in_array($roleLower, $allowedRoles, true)) {
+                        continue;
+                    }
+                    if (in_array($roleLower, ['superadmin', 'admin'], true)) {
+                        $sheetAdminCount++;
+                    }
+
+                    $existing = null;
+                    if ($nrp !== '') {
+                        $existing = \App\Models\User::whereRaw('LOWER(TRIM(nrp)) = ?', [strtolower($nrp)])->first();
+                    }
+                    if (!$existing && $lookupEmail !== '' && $lookupEmail !== '-') {
+                        $existing = \App\Models\User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($lookupEmail)])->first();
+                    }
+
+                    $rawPw = trim((string)($u['password'] ?? ''));
+                    $nama = trim((string)($u['nama'] ?? ''));
+                    $dept = trim((string)($u['departemen'] ?? ''));
+                    $divisi = trim((string)($u['divisi'] ?? ''));
+                    $aktif = isset($u['aktif']) ? (int)$u['aktif'] : 1;
+                    $barcode = $u['barcodettd'] ?? null;
+
+                    if ($existing) {
+                        $dirty = false;
+                        if ($rawPw !== '' && $existing->password !== $rawPw) {
+                            $existing->password = $rawPw;
+                            $existing->password_hash = Hash::make($rawPw);
+                            $dirty = true;
+                        }
+                        if ($nama !== '' && $existing->nama !== $nama) {
+                            $existing->nama = $nama;
+                            $dirty = true;
+                        }
+                        if ($role !== '' && $existing->role !== $role) {
+                            $existing->role = $role;
+                            $dirty = true;
+                        }
+                        if ($dept !== '' && $existing->departemen !== $dept) {
+                            $existing->departemen = $dept;
+                            $dirty = true;
+                        }
+                        if ($divisi !== '' && $existing->divisi !== $divisi) {
+                            $existing->divisi = $divisi;
+                            $dirty = true;
+                        }
+                        if ($existing->aktif != $aktif) {
+                            $existing->aktif = $aktif;
+                            $dirty = true;
+                        }
+                        if ($email !== '' && $existing->email !== $email && !\App\Models\User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower($email)])->where('id', '!=', $existing->id)->exists()) {
+                            $existing->email = $email;
+                            $dirty = true;
+                        }
+                        if (!empty($barcode) && empty($existing->barcodettd)) {
+                            $existing->barcodettd = $barcode;
+                            $existing->ttdbarcode = $barcode;
+                            $dirty = true;
+                        }
+                        if ($dirty) {
+                            $existing->save();
+                        }
+                        $keptUserIds[] = $existing->id;
+                    } else {
+                        $finalEmail = $email !== '' ? $email : strtolower(($nrp ?: 'user') . '@musashi.id');
+                        $createdUser = \App\Models\User::create([
+                            'nama' => $nama ?: ('User ' . $nrp),
+                            'email' => $finalEmail,
+                            'nrp' => $nrp ?: null,
+                            'role' => $role ?: 'foreman',
+                            'divisi' => $divisi ?: 'ALL',
+                            'departemen' => $dept ?: 'ALL',
+                            'aktif' => $aktif,
+                            'password' => $rawPw ?: null,
+                            'password_hash' => Hash::make($rawPw ?: 'password123'),
+                            'barcodettd' => $barcode,
+                            'ttdbarcode' => $barcode,
+                        ]);
+                        $keptUserIds[] = $createdUser->id;
+                    }
+                }
+
+                // Prune users removed from Google Spreadsheet 'users'
+                $pruneQuery = DB::table('app_users');
+                if (!empty($keptUserIds)) {
+                    $pruneQuery->whereNotIn('id', $keptUserIds);
+                }
+                if ($currentAuthId = \Illuminate\Support\Facades\Auth::id()) {
+                    $pruneQuery->where('id', '!=', $currentAuthId);
+                }
+                if ($sheetAdminCount === 0) {
+                    $pruneQuery->whereNotIn('role', ['superadmin', 'admin']);
+                }
+                $pruneQuery->delete();
+            });
+
+            try {
+                app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
+            } catch (\Throwable $e) {}
+            Cache::forget('sheet_all_users');
+
+            $stats['users_synced'] = true;
+            $stats['users_count'] = DB::table('app_users')->count();
+        }
+
+        return $stats;
+    }
+
+    /**
+     * Fast mirror pull of 'karyawan' and 'users' from Google Spreadsheet for Admin & Superadmin pages.
+     * Ensures web UI immediately reflects rows added, updated, deleted, or cleared in Google Spreadsheet.
+     */
+    public static function syncKaryawanAndUsersFromSpreadsheet(bool $force = false): array
+    {
+        if (!$force && Cache::has('google_local_write_pending')) {
+            return ['status' => 'skipped_local_write_pending'];
+        }
+        if (!$force && Cache::has('last_karyawan_users_mirror_sync')) {
+            return ['status' => 'skipped_cache_active'];
+        }
+
+        $config = self::getConfig();
+        $appscriptUrl = $config['appscript_url'] ?? '';
+        if (empty($appscriptUrl) || !filter_var($appscriptUrl, FILTER_VALIDATE_URL)) {
+            return ['status' => 'skipped_no_url'];
+        }
+
+        try {
+            $responses = Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => [
+                $pool->as('karyawan')->timeout(6)->withoutVerifying()->get($appscriptUrl, [
+                    'action' => 'get_table',
+                    'table' => 'karyawan',
+                ]),
+                $pool->as('users')->timeout(6)->withoutVerifying()->get($appscriptUrl, [
+                    'action' => 'get_table',
+                    'table' => 'users',
+                ]),
+            ]);
+
+            $empRows = null;
+            $userRows = null;
+
+            if (isset($responses['karyawan']) && $responses['karyawan'] instanceof \Illuminate\Http\Client\Response && $responses['karyawan']->successful()) {
+                $kJson = $responses['karyawan']->json();
+                if (($kJson['status'] ?? '') === 'success' && array_key_exists('data', $kJson) && is_array($kJson['data'])) {
+                    $empRows = $kJson['data'];
+                }
+            }
+            if (isset($responses['users']) && $responses['users'] instanceof \Illuminate\Http\Client\Response && $responses['users']->successful()) {
+                $uJson = $responses['users']->json();
+                if (($uJson['status'] ?? '') === 'success' && array_key_exists('data', $uJson) && is_array($uJson['data'])) {
+                    $userRows = $uJson['data'];
+                }
+            }
+
+            if ($empRows !== null || $userRows !== null) {
+                $mirrorStats = self::applyKaryawanAndUsersMirrorFromSheet($empRows, $userRows);
+                Cache::put('last_karyawan_users_mirror_sync', true, 10);
+                Cache::put('last_sheet_users_pull_time', now(), 10);
+                return array_merge(['status' => 'success'], $mirrorStats);
+            }
+        } catch (\Throwable $e) {
+            Log::warning("syncKaryawanAndUsersFromSpreadsheet notice: " . $e->getMessage());
+        }
+
+        Cache::put('last_karyawan_users_mirror_sync', true, 10);
+        return ['status' => 'offline_or_failed'];
+    }
+
+    /**
      * Fast synchronization of users from Google Spreadsheet sheet 'users'.
-     * Updates password, nama, role, divisi, departemen, and aktif in real time into local database.
+     * Updates password, nama, role, divisi, departemen, aktif, and prunes rows deleted in Spreadsheet.
      */
     public static function syncUsersFromSpreadsheet(bool $force = false): array
     {
@@ -1087,89 +1294,10 @@ class GoogleSyncService
 
             if ($response->successful()) {
                 $json = $response->json();
-                $rows = $json['data'] ?? [];
-                if (!empty($rows) && is_array($rows)) {
-                    DB::transaction(function () use ($rows) {
-                        foreach ($rows as $u) {
-                            $nrp = trim((string)($u['nrp'] ?? ''));
-                            $email = strtolower(trim((string)($u['email'] ?? '')));
-                            if ($nrp === '' && $email === '') continue;
-
-                            $existing = null;
-                            if ($nrp !== '') {
-                                $existing = \App\Models\User::where('nrp', $nrp)->first();
-                            }
-                            if (!$existing && $email !== '') {
-                                $existing = \App\Models\User::where('email', $email)->first();
-                            }
-
-                            $rawPw = trim((string)($u['password'] ?? ''));
-                            $nama = trim((string)($u['nama'] ?? ''));
-                            $role = trim((string)($u['role'] ?? ''));
-                            $dept = trim((string)($u['departemen'] ?? ''));
-                            $divisi = trim((string)($u['divisi'] ?? ''));
-                            $aktif = isset($u['aktif']) ? (int)$u['aktif'] : 1;
-                            $barcode = $u['barcodettd'] ?? null;
-
-                            if ($existing) {
-                                $dirty = false;
-                                if ($rawPw !== '' && $existing->password !== $rawPw) {
-                                    $existing->password = $rawPw;
-                                    $existing->password_hash = Hash::make($rawPw);
-                                    $dirty = true;
-                                }
-                                if ($nama !== '' && $existing->nama !== $nama) {
-                                    $existing->nama = $nama;
-                                    $dirty = true;
-                                }
-                                if ($role !== '' && $existing->role !== $role) {
-                                    $existing->role = $role;
-                                    $dirty = true;
-                                }
-                                if ($dept !== '' && $existing->departemen !== $dept) {
-                                    $existing->departemen = $dept;
-                                    $dirty = true;
-                                }
-                                if ($divisi !== '' && $existing->divisi !== $divisi) {
-                                    $existing->divisi = $divisi;
-                                    $dirty = true;
-                                }
-                                if ($existing->aktif != $aktif) {
-                                    $existing->aktif = $aktif;
-                                    $dirty = true;
-                                }
-                                if ($email !== '' && $existing->email !== $email) {
-                                    $existing->email = $email;
-                                    $dirty = true;
-                                }
-                                if (!empty($barcode) && empty($existing->barcodettd)) {
-                                    $existing->barcodettd = $barcode;
-                                    $existing->ttdbarcode = $barcode;
-                                    $dirty = true;
-                                }
-                                if ($dirty) {
-                                    $existing->save();
-                                }
-                            } else {
-                                \App\Models\User::create([
-                                    'nama' => $nama ?: ('User ' . $nrp),
-                                    'email' => $email ?: ($nrp . '@musashi.id'),
-                                    'nrp' => $nrp ?: null,
-                                    'role' => $role ?: 'foreman',
-                                    'divisi' => $divisi ?: 'ALL',
-                                    'departemen' => $dept ?: 'ALL',
-                                    'aktif' => $aktif,
-                                    'password' => $rawPw ?: null,
-                                    'password_hash' => Hash::make($rawPw ?: 'password123'),
-                                    'barcodettd' => $barcode,
-                                    'ttdbarcode' => $barcode,
-                                ]);
-                            }
-                        }
-                    });
-
-                    Cache::put($cacheKey, now(), 15); // Cache for 15 seconds to prevent rate limiting
-                    return ['status' => 'success', 'count' => count($rows)];
+                if (($json['status'] ?? '') === 'success' && array_key_exists('data', $json) && is_array($json['data'])) {
+                    $mirror = self::applyKaryawanAndUsersMirrorFromSheet(null, $json['data']);
+                    Cache::put($cacheKey, now(), 10);
+                    return ['status' => 'success', 'count' => count($json['data']), 'users_total' => $mirror['users_count']];
                 }
             }
         } catch (\Throwable $e) {
@@ -2192,44 +2320,16 @@ class GoogleSyncService
                 $json = $response->json();
                 $data = $json['data'] ?? [];
 
-                // 0. Sync karyawan directly from Google Spreadsheet (kecuali Admin & Superadmin)
-                if (isset($data['karyawan']) && is_array($data['karyawan'])) {
-                    $systemAccountNrps = User::whereIn('role', ['admin', 'superadmin'])->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
-                    $sheetNrps = [];
-                    $kCols = Schema::getColumnListing('karyawan');
-                    $kColSet = array_flip($kCols);
-                    foreach ($data['karyawan'] as $kRow) {
-                        $nrpK = trim((string)($kRow['nrp'] ?? ''));
-                        if ($nrpK === '') continue;
-                        $jabUpperK = strtoupper(trim((string)($kRow['jabatan'] ?? '')));
-                        if (in_array(strtolower($nrpK), $systemAccountNrps, true) || in_array($jabUpperK, ['ADMIN', 'SUPERADMIN', 'SUPER ADMIN', 'ADMIN PENILAIAN'], true)) {
-                            continue;
-                        }
-                        $sheetNrps[] = $nrpK;
-                        $cleanRow = [];
-                        foreach ($kRow as $col => $val) {
-                            $cLower = strtolower(trim((string)$col));
-                            if (isset($kColSet[$cLower])) {
-                                $cleanRow[$cLower] = $val;
-                            }
-                        }
-                        if (!empty($cleanRow)) {
-                            DB::table('karyawan')->updateOrInsert(['nrp' => $nrpK], $cleanRow);
-                        }
-                    }
-                    // Non-destructive: Jangan hapus data karyawan / dokumen lokal saat sinkronisasi background
-                }
-
-                // Prune deleted users from Google Spreadsheet sheet 'users' (tetap lindungi superadmin, admin, dan akun karyawan aktif)
-                if (isset($data['users']) && is_array($data['users'])) {
-                    $sheetUserEmails = array_values(array_filter(array_map(fn($u) => strtolower(trim((string)($u['email'] ?? ''))), $data['users'])));
-                    $sheetUserNrps = array_values(array_filter(array_map(fn($u) => trim((string)($u['nrp'] ?? '')), $data['users'])));
-                    $activeKaryawanNrpsList = DB::table('karyawan')->pluck('nrp')->map(fn($n) => trim((string)$n))->filter()->toArray();
-                    DB::table('app_users')
-                        ->whereNotIn('role', ['superadmin', 'admin'])
-                        ->whereNotIn('email', $sheetUserEmails)
-                        ->whereNotIn('nrp', array_merge($sheetUserNrps, $activeKaryawanNrpsList))
-                        ->delete();
+                // 0. Strictly mirror karyawan and users from Google Spreadsheet (pruning rows deleted/cleared in Spreadsheet)
+                $hasKaryawanKey = array_key_exists('karyawan', $data) || array_key_exists('Master Karyawan', $data);
+                $hasUsersKey = array_key_exists('users', $data);
+                $empRowsOp = $hasKaryawanKey ? ($data['karyawan'] ?? ($data['Master Karyawan'] ?? [])) : null;
+                $userRowsOp = $hasUsersKey ? ($data['users'] ?? []) : null;
+                if ($hasKaryawanKey || $hasUsersKey) {
+                    self::applyKaryawanAndUsersMirrorFromSheet(
+                        is_array($empRowsOp) ? $empRowsOp : null,
+                        is_array($userRowsOp) ? $userRowsOp : null
+                    );
                 }
 
                 // 1. Sync dokumen (workflow statuses & scores)

@@ -152,6 +152,11 @@ class AdminController extends Controller
         /** @var User $user */
         $user = Auth::user();
 
+        // Selaraskan otomatis dengan Google Spreadsheet agar penghapusan/kosong di Spreadsheet langsung tercermin di halaman
+        try {
+            \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet($request->boolean('sync'));
+        } catch (\Throwable $e) {}
+
         $allKaryawan = $this->repository->all('karyawan');
         $allDocs = $this->repository->all('dokumen');
         $docsByNrp = [];
@@ -3651,6 +3656,7 @@ class AdminController extends Controller
         }
 
         // Sinkronisasi update karyawan ke Google Spreadsheet secara background non-blocking (< 5ms)
+        \App\Services\GoogleSyncService::markLocalWritePending();
         \App\Services\GoogleSyncService::syncEmployeeRowAsync('upsert', $nrp);
         \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users']);
 
