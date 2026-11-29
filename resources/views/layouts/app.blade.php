@@ -1264,7 +1264,7 @@
               var activeTag = document.activeElement ? document.activeElement.tagName : '';
               var hasModalOpen = !!document.querySelector('[x-show]:not([style*="display: none"]).fixed.inset-0');
               if (!hasModalOpen && !['INPUT', 'SELECT', 'TEXTAREA'].includes(activeTag)) {
-                showBriefNavLoader('Menyinkronkan pembaruan Spreadsheet...');
+                showBriefNavLoader('{{ Auth::user()?->isSuperadmin() ? "Menyinkronkan pembaruan Spreadsheet..." : "Memperbarui data..." }}');
                 window.location.reload();
               }
             }

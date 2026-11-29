@@ -911,7 +911,11 @@
                                 <span class="px-2 py-0.5 bg-slate-800 text-white font-mono font-black text-[10px]">{{ $totalKaryawanPerusahaan }} Orang</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-1">
-                                Menghapus <strong>seluruh {{ $totalKaryawanPerusahaan }} karyawan</strong> di database dan mengosongkan Master Karyawan di Google Spreadsheet.
+                                @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
+                                    Menghapus <strong>seluruh {{ $totalKaryawanPerusahaan }} karyawan</strong> di database dan mengosongkan Master Karyawan di Google Spreadsheet.
+                                @else
+                                    Menghapus <strong>seluruh {{ $totalKaryawanPerusahaan }} karyawan</strong> di database sistem.
+                                @endif
                             </p>
                         </div>
                     </label>
@@ -923,7 +927,11 @@
                             <span>Perhatian: Tidak ada filter yang aktif saat ini.</span>
                         </div>
                         <p class="mt-1 text-[11px]">
-                            Aksi ini akan menghapus <strong>seluruh {{ $totalKaryawanPerusahaan }} data karyawan</strong> yang ada di sistem dan mengosongkan sheet <em>Master Karyawan</em> di Google Spreadsheet.
+                            @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
+                                Aksi ini akan menghapus <strong>seluruh {{ $totalKaryawanPerusahaan }} data karyawan</strong> yang ada di sistem dan mengosongkan sheet <em>Master Karyawan</em> di Google Spreadsheet.
+                            @else
+                                Aksi ini akan menghapus <strong>seluruh {{ $totalKaryawanPerusahaan }} data karyawan</strong> yang ada di sistem.
+                            @endif
                         </p>
                         <input type="hidden" name="scope" value="all">
                     </div>
@@ -936,7 +944,9 @@
                         <span>⚠️</span> Konsekuensi Penghapusan:
                     </div>
                     <div>• Seluruh formulir penilaian, riwayat nilai aspek, indikator potensi, dan tanda tangan digital karyawan terkait akan ikut terhapus bersih.</div>
+                    @if(Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*'))
                     <div>• Perubahan akan langsung disinkronkan secara otomatis ke Google Spreadsheet di latar belakang.</div>
+                    @endif
                 </div>
 
                 <!-- Confirmation Box -->

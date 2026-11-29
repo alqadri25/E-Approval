@@ -311,11 +311,11 @@
                     <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                     </svg>
-                    <span>Target kuota bersifat fleksibel tanpa pembatasan batas kaku dan langsung tersimpan ke spreadsheet.</span>
+                    <span>{{ (Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*')) ? 'Target kuota bersifat fleksibel tanpa pembatasan batas kaku dan langsung tersimpan ke spreadsheet.' : 'Target kuota bersifat fleksibel tanpa pembatasan batas kaku dan langsung tersimpan ke sistem.' }}</span>
                 </div>
                 <button type="submit" 
                         class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-none font-bold text-xs bg-[#92302e] hover:bg-[#7e2524] text-white shadow-sm transition-all cursor-pointer whitespace-nowrap">
-                    <span>💾 Simpan Target Divisi &amp; Sinkronkan Spreadsheet</span>
+                    <span>{{ (Auth::user()?->isSuperadmin() || request()->routeIs('superadmin.*')) ? '💾 Simpan Target Divisi & Sinkronkan Spreadsheet' : '💾 Simpan Target Divisi' }}</span>
                 </button>
             </div>
         </form>

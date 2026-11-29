@@ -12,7 +12,7 @@
                 History Penilaian
             </h1>
             <p class="text-xs sm:text-sm text-red-100 font-medium mt-1">
-                Catatan riwayat aktivitas penilaian karyawan yang terhubung langsung dengan Google Spreadsheet.
+                {{ request()->routeIs('superadmin.*') ? 'Catatan riwayat aktivitas penilaian karyawan yang terhubung langsung dengan Google Spreadsheet.' : 'Catatan riwayat aktivitas penilaian karyawan.' }}
             </p>
         </div>
 
@@ -35,12 +35,12 @@
             <!-- Kosongkan Seluruh Riwayat Log (Clear All Logs) -->
             <form action="{{ request()->routeIs('superadmin.*') ? route('superadmin.historyPenilaian.clearAll') : route('admin.historyPenilaian.clearAll') }}" 
                   method="POST" 
-                  onsubmit="return confirm('PERINGATAN: Apakah Anda yakin ingin mengosongkan SELURUH catatan riwayat aktivitas penilaian?\n\nSeluruh data pada Google Spreadsheet juga akan ikut dihapus permanen.');" 
+                  onsubmit="return confirm('{{ request()->routeIs('superadmin.*') ? 'PERINGATAN: Apakah Anda yakin ingin mengosongkan SELURUH catatan riwayat aktivitas penilaian?\n\nSeluruh data pada Google Spreadsheet juga akan ikut dihapus permanen.' : 'PERINGATAN: Apakah Anda yakin ingin mengosongkan SELURUH catatan riwayat aktivitas penilaian?' }}');" 
                   class="m-0">
                 @csrf
                 <button type="submit" 
                         class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#781b1f] hover:bg-[#601418] text-white border border-red-300/30 text-xs font-bold rounded-none shadow-xs transition cursor-pointer"
-                        title="Kosongkan seluruh riwayat log aktivitas (lokal & spreadsheet)">
+                        title="{{ request()->routeIs('superadmin.*') ? 'Kosongkan seluruh riwayat log aktivitas (lokal & spreadsheet)' : 'Kosongkan seluruh riwayat log aktivitas' }}">
                     <svg class="w-4 h-4 text-red-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                     </svg>
@@ -358,7 +358,7 @@
                                     @method('DELETE')
                                     <button type="submit"
                                             class="p-1.5 border border-rose-300 bg-rose-50 hover:bg-rose-100 text-[#92302e] rounded-none transition shadow-2xs inline-flex items-center justify-center cursor-pointer"
-                                            title="Hapus catatan riwayat ini (lokal & spreadsheet)">
+                                            title="{{ request()->routeIs('superadmin.*') ? 'Hapus catatan riwayat ini (lokal & spreadsheet)' : 'Hapus catatan riwayat ini' }}">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                         </svg>
@@ -438,7 +438,7 @@
             return;
         }
 
-        if (!confirm(`Hapus ${checked.length} catatan riwayat aktivitas terpilih?\n\nCatatan terkait pada Google Spreadsheet juga akan ikut terhapus.`)) {
+        if (!confirm(`{{ request()->routeIs('superadmin.*') ? 'Hapus ${checked.length} catatan riwayat aktivitas terpilih?\n\nCatatan terkait pada Google Spreadsheet juga akan ikut terhapus.' : 'Hapus ${checked.length} catatan riwayat aktivitas terpilih?' }}`)) {
             return;
         }
 

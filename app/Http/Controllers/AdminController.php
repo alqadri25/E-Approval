@@ -4492,7 +4492,9 @@ class AdminController extends Controller
             \Illuminate\Support\Facades\Cache::forget('sheet_all_audit_log');
             \App\Services\GoogleSyncService::syncAuditLogDelete([$id]);
 
-            return back()->with('success', 'Catatan riwayat aktivitas #' . $id . ' berhasil dihapus dari sistem dan sheet audit_log Google Spreadsheet.');
+            return back()->with('success', $user->isSuperadmin()
+                ? 'Catatan riwayat aktivitas #' . $id . ' berhasil dihapus dari sistem dan sheet audit_log Google Spreadsheet.'
+                : 'Catatan riwayat aktivitas #' . $id . ' berhasil dihapus dari sistem.');
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal menghapus riwayat aktivitas: ' . $e->getMessage());
         }
@@ -4520,7 +4522,9 @@ class AdminController extends Controller
             \Illuminate\Support\Facades\Cache::forget('sheet_all_audit_log');
             \App\Services\GoogleSyncService::syncAuditLogDelete($ids);
 
-            return back()->with('success', "Sebanyak {$count} catatan riwayat aktivitas berhasil dihapus dari sistem dan sheet audit_log Google Spreadsheet.");
+            return back()->with('success', $user->isSuperadmin()
+                ? "Sebanyak {$count} catatan riwayat aktivitas berhasil dihapus dari sistem dan sheet audit_log Google Spreadsheet."
+                : "Sebanyak {$count} catatan riwayat aktivitas berhasil dihapus dari sistem.");
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal menghapus riwayat aktivitas terpilih: ' . $e->getMessage());
         }
@@ -4544,7 +4548,9 @@ class AdminController extends Controller
             \Illuminate\Support\Facades\Cache::forget('sheet_all_audit_log');
             \App\Services\GoogleSyncService::syncAuditLogDelete([], true);
 
-            return back()->with('success', "Seluruh riwayat aktivitas ({$totalCount} rekaman) berhasil dikosongkan dari sistem dan sheet audit_log Google Spreadsheet.");
+            return back()->with('success', $user->isSuperadmin()
+                ? "Seluruh riwayat aktivitas ({$totalCount} rekaman) berhasil dikosongkan dari sistem dan sheet audit_log Google Spreadsheet."
+                : "Seluruh riwayat aktivitas ({$totalCount} rekaman) berhasil dikosongkan dari sistem.");
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal mengosongkan riwayat aktivitas: ' . $e->getMessage());
         }

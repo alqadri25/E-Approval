@@ -62,18 +62,18 @@
                 <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                 </svg>
-                <span>Upload Sheet</span>
+                <span>{{ $user->isSuperadmin() ? 'Upload Sheet' : 'Upload Excel' }}</span>
             </button>
             @endif
 
-            <!-- Refresh & Sinkron Sheet -->
+            <!-- Refresh & Sinkron Data -->
             <a href="{{ route('karyawan.index', array_merge(request()->query(), ['sync' => 1])) }}"
                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500 text-xs font-bold shadow-sm transition cursor-pointer"
-               title="Tarik data terbaru dari Google Spreadsheet & selaraskan karyawan yang dihapus/ditambah">
+               title="{{ $user->isSuperadmin() ? 'Tarik data terbaru dari Google Spreadsheet & selaraskan karyawan yang dihapus/ditambah' : 'Muat ulang dan selaraskan data karyawan terbaru' }}">
                 <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                 </svg>
-                <span>Sinkron Sheet</span>
+                <span>{{ $user->isSuperadmin() ? 'Sinkron Sheet' : 'Refresh Data' }}</span>
             </a>
 
             <!-- Export -->
@@ -712,7 +712,7 @@
                 @csrf
                 <input type="hidden" name="sync_existing" value="1">
                 <p class="text-xs text-slate-600 leading-relaxed">
-                    Unggah file spreadsheet (format <strong>.XLSX</strong> atau <strong>.CSV</strong>) berisi daftar karyawan bawahan. Karyawan yang diunggah akan otomatis terhubung ke akun Anda sebagai penilai.
+                    Unggah file Excel / CSV (format <strong>.XLSX</strong> atau <strong>.CSV</strong>) berisi daftar karyawan bawahan. Karyawan yang diunggah akan otomatis terhubung ke akun Anda sebagai penilai.
                 </p>
 
                 <div class="p-3 bg-blue-50 border border-blue-200 text-xs text-blue-900 rounded-none">
@@ -728,7 +728,7 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Pilih File Spreadsheet (.XLSX / .CSV) <span class="text-rose-600">*</span></label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Pilih File Excel / CSV (.XLSX / .CSV) <span class="text-rose-600">*</span></label>
                     <input type="file" name="sheet_file" required accept=".xlsx,.csv,.txt"
                            class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:border-0 file:text-xs file:font-bold file:bg-[#92302e] file:text-white hover:file:bg-[#7e2524] border border-slate-300 p-1 bg-slate-50 rounded-none">
                 </div>
