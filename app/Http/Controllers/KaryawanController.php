@@ -885,12 +885,25 @@ class KaryawanController extends Controller
             \App\Services\AccountSyncService::syncAccountForEmployee($newEmployee['nrp']);
         } catch (\Throwable $e) {}
 
+        $this->repository->clearCache('karyawan');
+        $this->repository->clearCache('dokumen');
+        $this->repository->clearCache('users');
+        \Illuminate\Support\Facades\Cache::forget('sheet_all_karyawan');
+        \Illuminate\Support\Facades\Cache::forget('sheet_all_dokumen');
+        \Illuminate\Support\Facades\Cache::forget('sheet_all_users');
+
         // Sinkronisasi tambah karyawan & dokumen ke Google Spreadsheet secara background non-blocking (< 5ms)
-        \App\Services\GoogleSyncService::markLocalWritePending();
+        \App\Services\GoogleSyncService::markLocalWritePending(45);
         \App\Services\GoogleSyncService::syncEmployeeRowAsync('upsert', $newEmployee['nrp']);
         \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users']);
 
-        $targetRoute = str_contains((string)url()->previous(), '/admin/karyawan') ? 'admin.karyawan' : 'karyawan.index';
+        $prevUrl = (string)url()->previous();
+        $targetRoute = 'karyawan.index';
+        if (str_contains($prevUrl, '/superadmin/karyawan')) {
+            $targetRoute = 'superadmin.karyawan';
+        } elseif (str_contains($prevUrl, '/admin/karyawan')) {
+            $targetRoute = 'admin.karyawan';
+        }
         return redirect()->route($targetRoute)->with('success', "Karyawan {$newEmployee['nama_lengkap']} (NRP: {$newEmployee['nrp']}) berhasil ditambahkan!");
     }
 
@@ -1986,6 +1999,8 @@ class KaryawanController extends Controller
             $targetRoute = 'admin.users';
         } elseif (str_contains($prevUrl, '/superadmin/users')) {
             $targetRoute = 'superadmin.users';
+        } elseif (str_contains($prevUrl, '/superadmin/karyawan')) {
+            $targetRoute = 'superadmin.karyawan';
         } elseif (str_contains($prevUrl, '/admin/karyawan')) {
             $targetRoute = 'admin.karyawan';
         }
@@ -1998,7 +2013,7 @@ class KaryawanController extends Controller
             \Illuminate\Support\Facades\Cache::forget('sheet_all_dokumen');
             \Illuminate\Support\Facades\Cache::forget('sheet_all_users');
             \Illuminate\Support\Facades\Cache::forget('last_sheet_users_pull_time');
-            \Illuminate\Support\Facades\Cache::flush();
+            \Illuminate\Support\Facades\Cache::forget('last_karyawan_users_mirror_sync');
 
             // Sync structural leadership & secretary accounts when Master Karyawan data was imported/updated
             $syncRes = ($imported > 0 || $updatedExisting > 0)

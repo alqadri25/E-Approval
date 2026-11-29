@@ -993,7 +993,7 @@ class GoogleSyncService
     /**
      * Mark that a local web UI write occurred so immediate redirect loads do not pull stale data while async push runs.
      */
-    public static function markLocalWritePending(int $seconds = 15): void
+    public static function markLocalWritePending(int $seconds = 45): void
     {
         Cache::put('google_local_write_pending', true, $seconds);
         Cache::forget('last_karyawan_users_mirror_sync');

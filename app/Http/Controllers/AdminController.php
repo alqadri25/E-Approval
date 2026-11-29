@@ -32,8 +32,13 @@ class AdminController extends Controller
         $user = Auth::user();
 
 
-        $allKaryawan = $this->repository->all('karyawan');
-        $allDocs = $this->repository->all('dokumen');
+        // Baca langsung dari SQLite agar penambahan/import/edit/hapus karyawan selalu tampil instan tanpa perlu refresh manual
+        $allKaryawan = \Illuminate\Support\Facades\Schema::hasTable('karyawan')
+            ? \Illuminate\Support\Facades\DB::table('karyawan')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('karyawan');
+        $allDocs = \Illuminate\Support\Facades\Schema::hasTable('dokumen')
+            ? \Illuminate\Support\Facades\DB::table('dokumen')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('dokumen');
         $totalKaryawan = count($allKaryawan);
 
         $deptSet = [];
@@ -159,8 +164,13 @@ class AdminController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        $allKaryawan = $this->repository->all('karyawan');
-        $allDocs = $this->repository->all('dokumen');
+        // Baca langsung dari SQLite agar penambahan/import/edit/hapus karyawan selalu tampil instan tanpa perlu refresh manual
+        $allKaryawan = \Illuminate\Support\Facades\Schema::hasTable('karyawan')
+            ? \Illuminate\Support\Facades\DB::table('karyawan')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('karyawan');
+        $allDocs = \Illuminate\Support\Facades\Schema::hasTable('dokumen')
+            ? \Illuminate\Support\Facades\DB::table('dokumen')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('dokumen');
         $docsByNrp = [];
         foreach ($allDocs as $d) {
             $docsByNrp[$d['nrp']] = $d;
@@ -521,7 +531,7 @@ class AdminController extends Controller
 
         $totalCount = count($karyawanRows);
 
-        return view('admin.karyawan', compact(
+        return response()->view('admin.karyawan', compact(
             'user',
             'karyawanRows',
             'totalCount',
@@ -538,7 +548,8 @@ class AdminController extends Controller
             'seksiList',
             'filterGol',
             'filterAtasan'
-        ));
+        ))->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+          ->header('Pragma', 'no-cache');
     }
 
     /**
@@ -683,8 +694,13 @@ class AdminController extends Controller
         }
 
 
-        $allKaryawan = $this->repository->all('karyawan');
-        $allDocs = $this->repository->all('dokumen');
+        // Baca langsung dari SQLite agar penambahan/import/edit/hapus karyawan selalu tampil instan tanpa perlu refresh manual
+        $allKaryawan = \Illuminate\Support\Facades\Schema::hasTable('karyawan')
+            ? \Illuminate\Support\Facades\DB::table('karyawan')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('karyawan');
+        $allDocs = \Illuminate\Support\Facades\Schema::hasTable('dokumen')
+            ? \Illuminate\Support\Facades\DB::table('dokumen')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('dokumen');
         $docsByNrp = [];
         foreach ($allDocs as $d) {
             if (!empty($d['nrp'])) {
@@ -2745,8 +2761,13 @@ class AdminController extends Controller
         // Build / refresh rows for targetdivision table and spreadsheet
         $divisionRows = GoogleSyncService::buildTargetDivisionRows();
 
-        $allKaryawan = $this->repository->all('karyawan');
-        $allDocs = $this->repository->all('dokumen');
+        // Baca langsung dari SQLite agar penambahan/import/edit/hapus karyawan selalu tampil instan tanpa perlu refresh manual
+        $allKaryawan = \Illuminate\Support\Facades\Schema::hasTable('karyawan')
+            ? \Illuminate\Support\Facades\DB::table('karyawan')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('karyawan');
+        $allDocs = \Illuminate\Support\Facades\Schema::hasTable('dokumen')
+            ? \Illuminate\Support\Facades\DB::table('dokumen')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('dokumen');
         $docsByNrp = [];
         foreach ($allDocs as $d) {
             if (!empty($d['nrp'])) {
@@ -3658,13 +3679,16 @@ class AdminController extends Controller
         }
 
         // Sinkronisasi update karyawan ke Google Spreadsheet secara background non-blocking (< 5ms)
-        \App\Services\GoogleSyncService::markLocalWritePending();
+        \App\Services\GoogleSyncService::markLocalWritePending(45);
         \App\Services\GoogleSyncService::syncEmployeeRowAsync('upsert', $nrp);
         \App\Services\GoogleSyncService::syncTablesAsync(['karyawan', 'dokumen', 'users']);
 
-        $redirectTo = (url()->previous() && str_contains(url()->previous(), 'karyawan') && !str_contains(url()->previous(), 'admin'))
-            ? route('karyawan.index')
-            : route('admin.karyawan');
+        $prevUrl = (string)url()->previous();
+        $redirectTo = str_contains($prevUrl, '/superadmin/karyawan')
+            ? route('superadmin.karyawan')
+            : ((str_contains($prevUrl, '/karyawan') && !str_contains($prevUrl, 'admin'))
+                ? route('karyawan.index')
+                : route('admin.karyawan'));
 
         return redirect()->to($redirectTo)->with('success', "Data karyawan {$updateData['nama_lengkap']} (NRP: {$nrp}) berhasil diperbarui!");
     }

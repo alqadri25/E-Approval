@@ -397,7 +397,7 @@ class SuperAdminController extends Controller
             $roleGroups['Administrator Sistem']['superadmin'] = 'Super Admin';
         }
 
-        return view('superadmin.users', compact(
+        return response()->view('superadmin.users', compact(
             'user',
             'filteredUsers',
             'counts',
@@ -409,7 +409,8 @@ class SuperAdminController extends Controller
             'karyawanLookupMap',
             'loginAliases',
             'roleGroups'
-        ));
+        ))->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+          ->header('Pragma', 'no-cache');
     }
 
     /**
