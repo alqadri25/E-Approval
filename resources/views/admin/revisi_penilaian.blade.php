@@ -161,8 +161,8 @@
                     <option value="menunggu_foreman" {{ $filterStatus === 'menunggu_foreman' ? 'selected' : '' }}>Menunggu Foreman</option>
                     <option value="menunggu_secretary" {{ $filterStatus === 'menunggu_secretary' ? 'selected' : '' }}>Menunggu Secretary</option>
                     <option value="menunggu_section_head" {{ $filterStatus === 'menunggu_section_head' ? 'selected' : '' }}>Menunggu Section Head</option>
-                    <option value="menunggu_dept_head" {{ $filterStatus === 'menunggu_dept_head' ? 'selected' : '' }}>Menunggu Dept Head</option>
-                    <option value="menunggu_div_head" {{ $filterStatus === 'menunggu_div_head' ? 'selected' : '' }}>Menunggu Div Head</option>
+                    <option value="menunggu_dept_head" {{ $filterStatus === 'menunggu_dept_head' ? 'selected' : '' }}>Menunggu Department Head</option>
+                    <option value="menunggu_div_head" {{ $filterStatus === 'menunggu_div_head' ? 'selected' : '' }}>Menunggu Division Head</option>
                     <option value="revisi" {{ $filterStatus === 'revisi' ? 'selected' : '' }}>Sedang Revisi</option>
                     <option value="selesai" {{ $filterStatus === 'selesai' ? 'selected' : '' }}>Selesai</option>
                 </select>
@@ -277,8 +277,16 @@
                         <!-- STATUS SAAT INI -->
                         <td class="py-2.5 px-3 border-b border-r border-slate-300 text-center whitespace-nowrap">
                             @php
-                                $statusBadgeClass = match($item->status) {
+                                $allRequiredSigned = !$item->needs_div_head
+                                    && $item->dept_signed
+                                    && (!$item->needs_section_head || $item->section_signed)
+                                    && (!$item->needs_foreman || $item->foreman_signed);
+                                $effectiveStatus = ($item->status === 'selesai' || $allRequiredSigned)
+                                    ? 'selesai'
+                                    : (($item->is_secretary && $item->status === 'menunggu_section_head') ? 'menunggu_secretary' : $item->status);
+                                $statusBadgeClass = match($effectiveStatus) {
                                     'menunggu_foreman' => 'bg-amber-50 text-amber-800 border-amber-300',
+                                    'menunggu_secretary' => 'bg-teal-50 text-teal-800 border-teal-300',
                                     'menunggu_section_head' => 'bg-sky-50 text-sky-800 border-sky-300',
                                     'menunggu_dept_head' => 'bg-indigo-50 text-indigo-800 border-indigo-300',
                                     'menunggu_div_head' => 'bg-purple-50 text-purple-800 border-purple-300',
@@ -286,14 +294,15 @@
                                     'revisi' => 'bg-rose-50 text-rose-800 border-rose-300 font-bold',
                                     default => 'bg-slate-100 text-slate-700 border-slate-300',
                                 };
-                                $statusLabel = match($item->status) {
+                                $statusLabel = match($effectiveStatus) {
                                     'menunggu_foreman' => 'Menunggu Foreman',
-                                    'menunggu_section_head' => 'Menunggu Section',
-                                    'menunggu_dept_head' => 'Menunggu Dept Head',
-                                    'menunggu_div_head' => 'Menunggu Div Head',
+                                    'menunggu_secretary' => 'Menunggu Secretary',
+                                    'menunggu_section_head' => 'Menunggu Section Head',
+                                    'menunggu_dept_head' => 'Menunggu Department Head',
+                                    'menunggu_div_head' => 'Menunggu Division Head',
                                     'selesai' => 'Selesai',
                                     'revisi' => 'Revisi',
-                                    default => ucwords(str_replace('_', ' ', $item->status)),
+                                    default => ucwords(str_replace('_', ' ', $effectiveStatus)),
                                 };
                             @endphp
                             <span class="px-2 py-0.5 text-[10px] font-bold border inline-block whitespace-nowrap {{ $statusBadgeClass }}">
