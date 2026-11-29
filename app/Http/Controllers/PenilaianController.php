@@ -4322,7 +4322,7 @@ class PenilaianController extends Controller
         }
 
         $status = $dokumen['status'] ?? 'draft';
-        $hasForeman = !empty($karyawan['nrp_foreman']);
+        $hasForeman = !empty($karyawan['nrp_foreman']) || self::requiresForemanStage($karyawan, $dokumen['kode_form'] ?? null, $status);
         $kodeForm = $dokumen['kode_form'] ?? '';
         $isGol4Up = self::isForm07006($kodeForm);
         $isSubordinate07006 = ($kodeForm === '07-006-KARYAWAN') || self::isSubordinateForm07006($karyawan, $kodeForm);
@@ -4429,19 +4429,19 @@ class PenilaianController extends Controller
             }
         }
 
-        // Check Foreman: can only evaluate if employee has a foreman AND status is menunggu_foreman/draft/revisi, OR if self evaluation
+        // Check Foreman: can only evaluate if employee matches Foreman scope / requires Foreman stage AND status is menunggu_foreman/draft/revisi, OR if self evaluation (KJ <= 5)
         if ($user->isForeman()) {
             if ($isSubordinate07006) {
                 return false;
             }
             if ($dokumen['nrp'] === $user->nrp) {
                 $hasSignedMandiri = !empty($signedLevels) && in_array('foreman', $signedLevels);
-                if (!$hasSignedMandiri) {
-                    return true;
+                if ($hasSignedMandiri) {
+                    return false;
                 }
-                return in_array($status, ['menunggu_foreman', 'menunggu_section_head', 'draft', 'revisi']);
+                return in_array($status, ['menunggu_foreman', 'draft', 'revisi']);
             }
-            return $hasForeman && in_array($status, ['menunggu_foreman', 'draft', 'revisi']);
+            return ($user->matchesForemanScope($karyawan) || $hasForeman) && in_array($status, ['menunggu_foreman', 'draft', 'revisi']);
         }
 
         // Check Section Head / Gol 4 Non Kasie
@@ -4629,8 +4629,10 @@ class PenilaianController extends Controller
         $isDivHeadSubordinate = ($user->isDivisionHead() || in_array($user->role, ['div_head', 'division_head'])) && !empty($karyawan['nrp_div_head']) && strcasecmp($karyawan['nrp_div_head'], $user->nrp) === 0;
 
         $isSelfDoc = ($dokumen['nrp'] === $user->nrp);
+        $isForemanSubordinate = $user->isForeman() && $karyawan && $user->matchesForemanScope($karyawan);
         if (!$isSelfDoc
             && !$user->canAccessDepartment($dept) 
+            && !$isForemanSubordinate
             && !($isSectionHeadWithoutForeman && $isDirectSubordinate) 
             && !$isDeptHeadSubordinate 
             && !$isDivHeadSubordinate
@@ -4763,8 +4765,10 @@ class PenilaianController extends Controller
         $isDivHeadSubordinate = ($user->isDivisionHead() || in_array($user->role, ['div_head', 'division_head'])) && !empty($karyawan['nrp_div_head']) && strcasecmp($karyawan['nrp_div_head'], $user->nrp) === 0;
 
         $isSelfDoc = ($dokumen['nrp'] === $user->nrp);
+        $isForemanSubordinate = $user->isForeman() && $karyawan && $user->matchesForemanScope($karyawan);
         if (!$isSelfDoc
             && !$user->canAccessDepartment($dept) 
+            && !$isForemanSubordinate
             && !($isSectionHeadWithoutForeman && $isDirectSubordinate) 
             && !$isDeptHeadSubordinate 
             && !$isDivHeadSubordinate
