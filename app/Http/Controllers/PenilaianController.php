@@ -1947,16 +1947,7 @@ class PenilaianController extends Controller
 
         // Filter subordinates for current user (including self if applicable)
         if ($user->isForeman()) {
-            $subordinates = array_filter($allKaryawan, function ($k) use ($user, $isForemanAbove5) {
-                if (!empty($k['nrp_foreman']) && strcasecmp($k['nrp_foreman'], $user->nrp) === 0) {
-                    return true;
-                }
-                // Jika Foreman KJ 5 ke atas (KJ > 5), dia TIDAK boleh melihat penilaian dirinya sendiri!
-                if ($isForemanAbove5) {
-                    return false;
-                }
-                return strcasecmp($k['nrp'] ?? '', $user->nrp) === 0;
-            });
+            $subordinates = array_filter($allKaryawan, fn ($k) => $user->matchesForemanScope($k));
         } elseif ($user->isSectionHead()) {
             $subordinates = array_filter($allKaryawan, fn ($k) => $user->matchesSectionHeadScope($k));
         } elseif ($user->isDepartmentHead() || in_array($user->role, ['dept_head', 'department_head'])) {
@@ -2035,7 +2026,7 @@ class PenilaianController extends Controller
             $hasForeman = $hasAssignedForeman || $isForemanKjUnderEqual5;
             $isGol4UpForm = self::isForm07006($kodeForm);
             $isSelf = (strcasecmp($nrp, $user->nrp) === 0);
-            $requiresForeman = (($hasAssignedForeman && !$isSelf) || $isForemanKjUnderEqual5) && !$isGol4UpForm;
+            $requiresForeman = ($isSelf ? $isForemanKjUnderEqual5 : self::requiresForemanStage($k, $kodeForm, $docStatus)) && !$isGol4UpForm;
 
             if ($docId) {
                 // 1. Foreman Signature & Scores (strictly only when employee requires Foreman evaluation or Foreman signed)

@@ -737,6 +737,8 @@
                                                 @endif
                                             @elseif($user->isAdmin())
                                                 <span>{{ $sub['status'] === 'selesai' ? '👁️ Lihat Form Selesai' : '👁️ Buka Form Penilaian' }}</span>
+                                            @elseif($user->isForeman() || in_array($user->role, ['foreman', 'ketua']))
+                                                <span>{{ (!$sub['foreman_evaluated'] && empty($sub['has_foreman_sign']) && in_array($sub['status'], ['draft', 'menunggu_foreman', 'belum_dinilai'])) ? '✍️ Nilai Foreman' : '👁️ Buka Formulir' }}</span>
                                             @else
                                                 <span>{{ (!$sub['foreman_evaluated'] && in_array($sub['status'], ['draft', 'menunggu_foreman', 'belum_dinilai'])) ? '✍️ Nilai Karyawan' : '👁️ Buka Formulir' }}</span>
                                             @endif

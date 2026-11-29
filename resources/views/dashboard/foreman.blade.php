@@ -665,7 +665,10 @@
                                 <span class="text-slate-400">-</span>
                             @endif
                         </td>
-                        <td class="py-3 px-4 text-center border border-slate-200">
+                        <td class="py-3 px-4 text-center border border-slate-200 whitespace-nowrap">
+                            @php
+                                $isSelfSub = strcasecmp($sub['nrp'] ?? '', $user->nrp ?? '') === 0 || strcasecmp(trim($sub['nama_lengkap'] ?? ''), trim($user->nama ?? '')) === 0;
+                            @endphp
                             @if($sub['doc_id'])
                                 @php
                                     $isNeedEvaluate = in_array($sub['status'], ['draft', 'menunggu_foreman', 'belum_ada', 'revisi'])
@@ -673,14 +676,14 @@
                                 @endphp
                                 <a href="{{ route('penilaian.show.foreman', $sub['doc_id']) }}" 
                                    class="inline-block px-2.5 py-1 rounded-none text-xs font-bold transition-colors {{ $isNeedEvaluate ? 'bg-[#92302e] text-white hover:bg-[#7e2524]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300' }}">
-                                    {{ $isNeedEvaluate ? 'Nilai' : 'Lihat' }}
+                                    {{ $isNeedEvaluate ? ($isSelfSub ? '✍️ Nilai Mandiri' : '✍️ Nilai Foreman') : 'Lihat' }}
                                 </a>
                             @else
                                 <form method="POST" action="{{ route('penilaian.buka') }}" class="inline">
                                     @csrf
                                     <input type="hidden" name="nrp" value="{{ $sub['nrp'] }}">
                                     <button type="submit" class="inline-block px-2.5 py-1 rounded-none text-xs font-bold bg-[#92302e] text-white hover:bg-[#7e2524] transition-colors">
-                                        Nilai
+                                        {{ $isSelfSub ? '✍️ Nilai Mandiri' : '✍️ Nilai Foreman' }}
                                     </button>
                                 </form>
                             @endif
