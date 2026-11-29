@@ -312,7 +312,7 @@ class SuperAdminController extends Controller
         $allDepartments = $karyawanList->pluck('departemen')->merge($allUsers->pluck('departemen'))->filter(fn($d) => !empty($d) && $d !== '-')->unique()->values()->toArray();
 
         $divisiOptions = array_values(array_unique(array_merge(['ALL'], $allDivisions)));
-        $departemenOptions = array_values(array_unique(array_merge(['ALL', 'PROD 1', 'PROD 2', 'PROD 3', 'PROD 4', 'PROD 5', 'HR & IR', 'GA', 'IT'], $allDepartments)));
+        $departemenOptions = array_values(array_unique(array_merge(['ALL', '-', 'PROD 1', 'PROD 2', 'PROD 3', 'PROD 4', 'PROD 5', 'HR & IR', 'GA', 'IT'], $allDepartments)));
 
         $karyawanLookupMap = [];
         $existingUsersByNrp = $allUsers->keyBy(fn($u) => trim((string)$u->nrp));
