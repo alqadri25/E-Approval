@@ -9699,9 +9699,18 @@ class PenilaianController extends Controller
                     if ($filterAtasan === 'foreman') {
                         $scores = (!empty($k['nrp_foreman']) && !$isGol4UpForm) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : [];
                     } else {
-                        $scores = $nilaiByDoc[$docId]['dept_head']
-                            ?? $nilaiByDoc[$docId]['section_head']
-                            ?? (($isGol4UpForm || !empty($k['nrp_foreman'])) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : []);
+                        $isDivUserTmp = $user->isDivisionHead() || in_array(strtolower($user->role ?? ''), ['div_head', 'division_head']);
+                        $isDirectDivTmp = self::isDirectDivSubordinate($k, $doc) || ($kodeForm === '07-006-DIRECT');
+                        if ($isDivUserTmp || $isDirectDivTmp) {
+                            $scores = $nilaiByDoc[$docId]['div_head']
+                                ?? $nilaiByDoc[$docId]['dept_head']
+                                ?? $nilaiByDoc[$docId]['section_head']
+                                ?? (($isGol4UpForm || !empty($k['nrp_foreman'])) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : []);
+                        } else {
+                            $scores = $nilaiByDoc[$docId]['dept_head']
+                                ?? $nilaiByDoc[$docId]['section_head']
+                                ?? (($isGol4UpForm || !empty($k['nrp_foreman'])) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : []);
+                        }
                     }
                 }
 
@@ -9874,9 +9883,11 @@ class PenilaianController extends Controller
                 }
             }
 
-            // 1B. NILAI PK MANDIRI (Khusus Form 07-006 / KJ > 5 yang mengisi evaluasi mandiri)
+            $isDirectDivEmp = self::isDirectDivSubordinate($k, $doc) || ($kodeForm === '07-006-DIRECT');
+
+            // 1B. NILAI PK MANDIRI (Khusus Form 07-006 / KJ > 5 yang mengisi evaluasi mandiri; Direct Div Head tidak ada Mandiri)
             $pkMandiri = '-';
-            if ($isGol4UpForm || $isSecretaryEmp) {
+            if (!$isDirectDivEmp && ($isGol4UpForm || $isSecretaryEmp)) {
                 $mandiriScores = ($docId && isset($nilaiByDoc[$docId]['foreman'])) ? $nilaiByDoc[$docId]['foreman'] : [];
                 if (!empty($mandiriScores)) {
                     $calcMandiri = $this->calcService->calculate($kodeForm, $mandiriScores);
@@ -9888,7 +9899,7 @@ class PenilaianController extends Controller
 
             // 2. NILAI PK SECT (Section Head)
             $pkSection = '-';
-            if ($isSecretaryEmp) {
+            if ($isSecretaryEmp || $isDirectDivEmp) {
                 $pkSection = '-';
             } elseif ($isGol4UpForm) {
                 $shScores = ($docId && isset($nilaiByDoc[$docId]['section_head'])) ? $nilaiByDoc[$docId]['section_head'] : (($docId && isset($nilaiByDoc[$docId]['foreman'])) ? $nilaiByDoc[$docId]['foreman'] : []);
@@ -9913,7 +9924,7 @@ class PenilaianController extends Controller
 
             // 3. NILAI PK DEPT (Department Head)
             $pkDept = '-';
-            if ($isSecretaryEmp) {
+            if ($isSecretaryEmp || $isDirectDivEmp) {
                 $pkDept = '-';
             } elseif (in_array($status, ['menunggu_div_head', 'selesai'])) {
                 $dhScores = ($docId && isset($nilaiByDoc[$docId]['dept_head'])) ? $nilaiByDoc[$docId]['dept_head'] : [];
