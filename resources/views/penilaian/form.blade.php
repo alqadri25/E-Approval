@@ -687,7 +687,7 @@
     <!-- ========================================================================= -->
     <!-- FORMULIR RESMI PENILAIAN KARYA (PERSIS SEPERTI GAMBAR EXCEL MUSASHI)      -->
     <!-- ========================================================================= -->
-    <div id="officialFormSheet" class="bg-white border-2 border-slate-900 shadow-xl rounded-none p-4 sm:p-6 overflow-x-auto text-slate-900">
+    <div id="officialFormSheet" class="bg-white border-2 border-slate-900 shadow-xl rounded-none p-3 sm:p-5 overflow-x-auto max-w-full text-slate-900">
         
         <!-- Top Form Code Tag -->
         @php
@@ -798,7 +798,7 @@
         <!-- ======================= -->
         <!-- HEADER TABLE RESMI      -->
         <!-- ======================= -->
-        <table class="w-full border-collapse border-2 border-slate-900 text-xs bg-white">
+        <table class="w-full table-fixed border-collapse border-2 border-slate-900 text-xs bg-white">
             <colgroup>
                 <col style="width: 15%;">
                 <col style="width: 13%;">
@@ -845,7 +845,7 @@
                     {{ $isGol4Up ? 'NAMA / 名前 :' : 'NAMA LENGKAP :' }}
                 </td>
                 <!-- Col 3: NAMA LENGKAP value -->
-                <td class="w-[17%] px-2 py-1 font-bold text-slate-900 uppercase bg-[#e2efda] truncate border-r-2 border-slate-900 border-b border-slate-900 align-middle">
+                <td class="w-[17%] px-2 py-1 font-bold text-slate-900 uppercase bg-[#e2efda] break-words whitespace-normal border-r-2 border-slate-900 border-b border-slate-900 align-middle">
                     {{ $karyawan['nama_lengkap'] }}
                 </td>
 
@@ -1091,42 +1091,42 @@
                     {{ $isGol4Up ? 'JABATAN / 職位 :' : 'JABATAN :' }}
                 </td>
                 <!-- Col 3: JABATAN value -->
-                <td class="px-2 py-1 font-semibold text-slate-800 truncate bg-[#e2efda] border-r-2 border-slate-900 border-b border-slate-900 align-middle">
+                <td class="px-2 py-1 font-semibold text-slate-800 break-words whitespace-normal bg-[#e2efda] border-r-2 border-slate-900 border-b border-slate-900 align-middle">
                     {{ $karyawan['jabatan'] }}
                 </td>
 
                 <!-- Col 4 & 5 Values (rowspan 2 for rows 4 & 5) -->
                 @if(!$isGol4Up)
-                <td rowspan="2" class="px-1 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate" title="Nama Seksi: {{ $displaySect }}">{{ $displaySect }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal" title="Nama Seksi: {{ $displaySect }}">{{ $displaySect }}</span>
                 </td>
-                <td rowspan="2" class="px-1 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ $karyawan['departemen'] }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ $karyawan['departemen'] }}</span>
                 </td>
                 @elseif($subFormVariant === 'div_head' || $subFormVariant === 'direct_div_subordinate')
-                <td colspan="2" rowspan="2" class="px-1 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ (!empty($karyawan['division']) && $karyawan['division'] !== '-') ? $karyawan['division'] : ($karyawan['departemen'] ?? 'MANUFACTURING') }}</span>
+                <td colspan="2" rowspan="2" class="px-1.5 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ (!empty($karyawan['division']) && $karyawan['division'] !== '-') ? $karyawan['division'] : ($karyawan['departemen'] ?? 'MANUFACTURING') }}</span>
                 </td>
                 @elseif($subFormVariant === 'dept_head')
-                <td rowspan="2" class="px-1 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ $karyawan['departemen'] }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ $karyawan['departemen'] }}</span>
                 </td>
-                <td rowspan="2" class="px-1 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ (!empty($karyawan['division']) && $karyawan['division'] !== '-') ? $karyawan['division'] : ($karyawan['divisi'] ?? 'MANUFACTURING') }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ (!empty($karyawan['division']) && $karyawan['division'] !== '-') ? $karyawan['division'] : ($karyawan['divisi'] ?? 'MANUFACTURING') }}</span>
                 </td>
                 @elseif($subFormVariant === 'dept_and_div')
-                <td rowspan="2" class="px-1 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ $karyawan['departemen'] }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ $karyawan['departemen'] }}</span>
                 </td>
-                <td rowspan="2" class="px-1 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ $karyawan['division'] ?? ($karyawan['divisi'] ?? 'PPIC DIV') }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ $karyawan['division'] ?? ($karyawan['divisi'] ?? 'PPIC DIV') }}</span>
                 </td>
                 @else
-                <td rowspan="2" class="px-1 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate" title="Nama Seksi: {{ $displaySect }}">{{ $displaySect }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal" title="Nama Seksi: {{ $displaySect }}">{{ $displaySect }}</span>
                 </td>
-                <td rowspan="2" class="px-1 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ $karyawan['departemen'] }}</span>
+                <td rowspan="2" class="px-1.5 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
+                    <span class="font-bold text-slate-900 uppercase block text-[11px] leading-tight break-words whitespace-normal">{{ $karyawan['departemen'] }}</span>
                 </td>
                 @endif
 
