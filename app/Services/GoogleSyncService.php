@@ -1047,16 +1047,8 @@ class GoogleSyncService
                     ->filter(fn($n) => !isset($sheetNrpsLookup[strtolower(trim((string)$n))]))
                     ->values()->toArray();
 
-                if (empty($sheetNrpsLower)) {
-                    DB::table('karyawan')->delete();
-                    $docIds = DB::table('dokumen')->pluck('id')->toArray();
-                    if (!empty($docIds)) {
-                        foreach (['nilai', 'indikator', 'tanda_tangan', 'signature', 'history_status'] as $childTbl) {
-                            if (Schema::hasTable($childTbl)) DB::table($childTbl)->whereIn('dokumen_id', $docIds)->delete();
-                        }
-                        DB::table('dokumen')->delete();
-                    }
-                } elseif (!empty($nrpsToDelete)) {
+                // Safety guard: never wipe all local employees/appraisals if Spreadsheet returns empty/transient 0 rows
+                if (!empty($sheetNrpsLower) && !empty($nrpsToDelete)) {
                     DB::table('karyawan')->whereIn('nrp', $nrpsToDelete)->delete();
                     $orphanDocIds = DB::table('dokumen')->whereIn('nrp', $nrpsToDelete)->pluck('id')->toArray();
                     if (!empty($orphanDocIds)) {
@@ -1203,18 +1195,17 @@ class GoogleSyncService
                     }
                 }
 
-                // Prune users removed from Google Spreadsheet 'users'
-                $pruneQuery = DB::table('app_users');
+                // Prune users removed from Google Spreadsheet 'users' only when sheet returned valid rows
                 if (!empty($keptUserIds)) {
-                    $pruneQuery->whereNotIn('id', $keptUserIds);
+                    $pruneQuery = DB::table('app_users')->whereNotIn('id', $keptUserIds);
+                    if ($currentAuthId = \Illuminate\Support\Facades\Auth::id()) {
+                        $pruneQuery->where('id', '!=', $currentAuthId);
+                    }
+                    if ($sheetAdminCount === 0) {
+                        $pruneQuery->whereNotIn('role', ['superadmin', 'admin']);
+                    }
+                    $pruneQuery->delete();
                 }
-                if ($currentAuthId = \Illuminate\Support\Facades\Auth::id()) {
-                    $pruneQuery->where('id', '!=', $currentAuthId);
-                }
-                if ($sheetAdminCount === 0) {
-                    $pruneQuery->whereNotIn('role', ['superadmin', 'admin']);
-                }
-                $pruneQuery->delete();
             });
 
             $usersAfterRows = DB::table('app_users')
@@ -2372,15 +2363,9 @@ class GoogleSyncService
                     );
                 }
 
-                // 1. Sync dokumen (workflow statuses & scores)
+                // 1. Sync dokumen (workflow statuses & scores) - only when active employees exist
                 $activeKaryawanNrps = DB::table('karyawan')->pluck('nrp')->map(fn($n) => trim((string)$n))->filter()->toArray();
-                if (empty($activeKaryawanNrps)) {
-                    // Jika data karyawan di database lokal kosong, dokumen tidak boleh ada
-                    DB::table('dokumen')->delete();
-                    if (Schema::hasTable('nilai')) DB::table('nilai')->delete();
-                    if (Schema::hasTable('indikator')) DB::table('indikator')->delete();
-                    if (Schema::hasTable('tanda_tangan')) DB::table('tanda_tangan')->delete();
-                } elseif (!empty($data['dokumen']) && is_array($data['dokumen'])) {
+                if (!empty($activeKaryawanNrps) && !empty($data['dokumen']) && is_array($data['dokumen'])) {
                     DB::transaction(function () use ($data, $activeKaryawanNrps) {
                         $sheetDocIds = [];
                         foreach ($data['dokumen'] as $d) {
