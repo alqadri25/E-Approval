@@ -4454,7 +4454,7 @@ class PenilaianController extends Controller
                 if (!$hasSignedMandiri) {
                     return true;
                 }
-                return in_array($status, ['menunggu_section_head', 'draft', 'revisi']);
+                return in_array($status, ['menunggu_section_head', 'menunggu_secretary', 'draft', 'revisi']);
             }
 
             // Karyawan Gol 4 Up (Form 07-006-KARYAWAN): Section Head adalah PENILAI 1!
@@ -4486,10 +4486,10 @@ class PenilaianController extends Controller
             return in_array($status, ['menunggu_section_head', 'revisi']);
         }
 
-        // Check Department Head
+        // Check Department Head / Secretary
         if ($user->isDepartmentHead()) {
             if ($dokumen['nrp'] === $user->nrp) {
-                return in_array($status, ['menunggu_dept_head', 'draft', 'revisi']);
+                return in_array($status, ['menunggu_dept_head', 'menunggu_secretary', 'draft', 'revisi']);
             }
             return in_array($status, ['menunggu_dept_head', 'revisi']);
         }
@@ -4812,7 +4812,7 @@ class PenilaianController extends Controller
                 $subFormVariant = 'dept_and_div';
             } elseif ($kodeForm === '07-006-DIV' || ($karyawan['level_form'] ?? '') === 'DIV_HEAD' || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DIVISION')) {
                 $subFormVariant = 'div_head';
-            } elseif ($kodeForm === '07-006-DH' || ($karyawan['level_form'] ?? '') === 'DEPT_HEAD' || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DEPARTMENT') || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DEPT HEAD')) {
+            } elseif (in_array($kodeForm, ['07-006-DH', '07-006-SECRETARY'], true) || ($karyawan['level_form'] ?? '') === 'DEPT_HEAD' || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DEPARTMENT') || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'DEPT HEAD')) {
                 $subFormVariant = 'dept_head';
             } elseif ($isSubordinate07006) {
                 $subFormVariant = 'karyawan_gol4';
