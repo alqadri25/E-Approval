@@ -1152,13 +1152,12 @@
   @stack('scripts')
   <script>
     (function() {
-      // 1. Session Keep-Alive Heartbeat: Ping /session-keepalive every 40s so the session never expires
+      // 1. Session Keep-Alive Heartbeat: Ping /session-keepalive every 5 min (cookie session lasts 1 year)
       function sendSessionHeartbeat() {
         fetch('/session-keepalive', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
           .catch(function() {});
       }
-      setInterval(sendSessionHeartbeat, 40000);
-      setTimeout(sendSessionHeartbeat, 500);
+      setInterval(sendSessionHeartbeat, 300000);
 
       // 2. Clean Brief Loading Feedback on Native Navigation (Never gets stuck on old page!)
       function showBriefNavLoader(labelText) {

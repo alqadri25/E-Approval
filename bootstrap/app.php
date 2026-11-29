@@ -15,6 +15,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->web(append: [
+            \App\Http\Middleware\RestoreServerlessSession::class,
+        ]);
         $middleware->validateCsrfTokens(except: [
             'logout',
             'logout/*',
@@ -25,6 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('logout') || $request->is('logout/*')) {
                 return redirect()->route('login')->with('info', 'Anda telah berhasil keluar dari sistem.');
             }
+            if (\Illuminate\Support\Facades\Auth::check()) {
+                return redirect()->back()->withInput()->with('error', 'Token halaman kedaluwarsa, silakan kirim ulang.');
+            }
             return redirect()->route('login')->with('info', 'Sesi Anda telah kedaluwarsa. Silakan masuk kembali.');
         });
 
@@ -32,6 +38,9 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($e->getStatusCode() === 419) {
                 if ($request->is('logout') || $request->is('logout/*')) {
                     return redirect()->route('login')->with('info', 'Anda telah berhasil keluar dari sistem.');
+                }
+                if (\Illuminate\Support\Facades\Auth::check()) {
+                    return redirect()->back()->withInput()->with('error', 'Token halaman kedaluwarsa, silakan kirim ulang.');
                 }
                 return redirect()->route('login')->with('info', 'Sesi Anda telah kedaluwarsa. Silakan masuk kembali.');
             }

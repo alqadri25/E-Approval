@@ -196,6 +196,10 @@ class AuthController extends Controller
         }
         $request->session()->regenerate();
         $request->session()->forget('url.intended');
+        $request->session()->put([
+            'auth_fallback_nrp' => (string)($user->nrp ?? ''),
+            'auth_fallback_email' => (string)($user->email ?? ''),
+        ]);
 
         return redirect()->route('dashboard')->with('success', "Selamat datang, {$user->nama}! Masuk sebagai {$user->roleLabel()}.");
     }
@@ -224,6 +228,10 @@ class AuthController extends Controller
 
         Auth::login($user, true); // Keep session authenticated with remember token
         $request->session()->regenerate();
+        $request->session()->put([
+            'auth_fallback_nrp' => (string)($user->nrp ?? ''),
+            'auth_fallback_email' => (string)($user->email ?? ''),
+        ]);
 
         return redirect()->route('dashboard')->with('success', "Berhasil masuk sebagai {$user->nama} ({$user->roleLabel()}) - Dept: {$user->departemen}");
     }
