@@ -998,7 +998,7 @@
         <div class="bg-white rounded-none max-w-6xl w-full border-2 border-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in duration-150">
             
             <!-- Modal Header -->
-            <div class="p-4 bg-gradient-to-r from-[#92302e] to-[#6d1b1d] text-white flex items-center justify-between">
+            <div class="p-4 bg-gradient-to-r from-[#962226] via-[#92302e] to-[#781b1f] text-white flex items-center justify-between">
                 <div>
                     <span class="text-[10px] font-bold uppercase tracking-wider text-rose-200">Rubrik Panduan Penilaian Manual Musashi</span>
                     <h3 class="text-base font-black text-white mt-0.5" x-text="activeAspectName"></h3>
@@ -1012,17 +1012,17 @@
             </div>
 
             <!-- Petunjuk Penilai Bar -->
-            <div class="bg-amber-50 px-5 py-2.5 border-b border-amber-200 flex items-center justify-between gap-3 text-xs text-amber-950">
+            <div class="bg-[#fdf4f4] px-5 py-2.5 border-b border-[#f7d5d5] flex items-center justify-between gap-3 text-xs text-[#6b2726]">
                 <div class="flex items-center gap-2">
                     <span class="text-base">💡</span>
                     <span><strong>Petunjuk Penilai:</strong> <span x-text="formSettings.catatan_petunjuk_penilai"></span> <strong>Klik pada kalimat atau tombol skor, maka nilai angka otomatis masuk ke tabel lembar penilaian.</strong></span>
                 </div>
             </div>
 
-            <!-- Modal Body: 5 Pilihan Kalimat Rubrik Standar Musashi Berdampingan -->
+            <!-- Modal Body: 5 Pilihan Kalimat Rubrik Standar Musashi Berdampingan (1 di kiri s/d 5 di kanan) -->
             <div class="p-5 overflow-y-auto">
                 <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
-                    <template x-for="s in [5, 4, 3, 2, 1]" :key="s">
+                    <template x-for="s in [1, 2, 3, 4, 5]" :key="s">
                         <div @click="selectRubrikScore(s)" 
                              class="p-4 rounded-none border-2 transition-all cursor-pointer flex flex-col justify-between hover:shadow-md relative group min-h-[220px]"
                              :class="scores[activeAspectCode] == s ? 'border-[#92302e] bg-rose-50/70 ring-2 ring-[#92302e]' : 'border-slate-300 hover:border-[#92302e] bg-white'">
