@@ -2171,6 +2171,16 @@ class GoogleSyncService
             }
         }
 
+        // Remove stale divisions from targetdivision that no longer exist in Data Karyawan
+        if (Schema::hasTable('targetdivision')) {
+            $activeDivNames = array_keys($divStats);
+            $pruneQuery = DB::table('targetdivision')->where('divisi', '!=', 'TOTAL');
+            if (!empty($activeDivNames)) {
+                $pruneQuery->whereNotIn('divisi', $activeDivNames);
+            }
+            $pruneQuery->delete();
+        }
+
         // Summary row for TOTAL (All Divisions / Target Admin)
         $rows[] = [
             'No' => 'TOTAL',
