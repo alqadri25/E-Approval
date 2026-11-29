@@ -670,7 +670,7 @@
                                         @elseif($sub['status'] === 'revisi')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-rose-50 text-rose-800 border border-rose-300 rounded-none inline-flex items-center whitespace-nowrap">↩️ Perlu Revisi</span>
                                         @elseif($sub['section_head_evaluated'] || $sub['has_section_head_sign'])
-                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Selesai Section Head (Proses Dept Head)</span>
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Terkirim ke Dept Head</span>
                                         @elseif(!empty($sub['is_waiting_foreman']) || $sub['status'] === 'menunggu_foreman')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">⏳ Menunggu Foreman</span>
                                         @else
