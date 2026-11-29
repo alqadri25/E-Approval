@@ -743,9 +743,9 @@
                                                 @endphp
                                                 @if($sub['status'] === 'selesai')
                                                     <span>👁️ Lihat Form Mandiri (Selesai)</span>
-                                                @elseif($isForemanSelfActionSubmitted)
+                                                @elseif($isForemanSelfActionSubmitted || $isSectionHeadSelfActionSubmitted)
                                                     <span>👁️ Buka Formulir</span>
-                                                @elseif($isDeptHeadSelfActionSubmitted || $isSectionHeadSelfActionSubmitted)
+                                                @elseif($isDeptHeadSelfActionSubmitted)
                                                     <span>👁️ Buka Form Penilaian</span>
                                                 @else
                                                     <span>✍️ Nilai Mandiri</span>
