@@ -3858,11 +3858,12 @@ class AdminController extends Controller
             $docId = $doc->doc_id;
             $kodeForm = $doc->kode_form;
 
-            $isGol4Up = in_array($kodeForm, ['07-006-SH', '07-006-DH', '07-006-DIV', '07-006-KARYAWAN']);
+            $isGol4Up = in_array($kodeForm, ['07-006-SH', '07-006-DH', '07-006-DIV', '07-006-KARYAWAN', '07-006-SECRETARY']);
             $isKaryawan07006 = ($kodeForm === '07-006-KARYAWAN');
             $isShForm = ($kodeForm === '07-006-SH');
             $isDhForm = ($kodeForm === '07-006-DH');
             $isDivForm = ($kodeForm === '07-006-DIV');
+            $isSecretaryForm = ($kodeForm === '07-006-SECRETARY');
 
             // 1. FOREMAN
             // Foreman hanya untuk form standar jika karyawan memiliki NRP Foreman
@@ -3874,7 +3875,7 @@ class AdminController extends Controller
             $hasForemanValue = $needsForeman && (!empty($foremanScores) && $foremanTotal > 0);
 
             // 2. SECTION HEAD
-            if ($isDhForm || $isDivForm) {
+            if ($isDhForm || $isDivForm || $isSecretaryForm) {
                 $needsSectionHead = false;
                 $sectionScores = [];
                 $sectionTotal = 0.00;
@@ -3898,8 +3899,16 @@ class AdminController extends Controller
                 $hasSectionValue = (!empty($sectionScores) && $sectionTotal > 0);
             }
 
+            // 2b. SECRETARY (07-006-SECRETARY self-evaluation tersimpan di slot 'foreman')
+            $needsSecretary = $isSecretaryForm;
+            $secretaryScores = $isSecretaryForm ? ($scoresByDoc[$docId]['foreman'] ?? []) : [];
+            $secretaryCalc = !empty($secretaryScores) ? $calcService->calculate($kodeForm, $secretaryScores) : null;
+            $secretaryTotal = $secretaryCalc['grand_total'] ?? 0.00;
+            $secretarySigned = $isSecretaryForm && !empty($ttdByDoc[$docId]['foreman']);
+            $hasSecretaryValue = $isSecretaryForm && (!empty($secretaryScores) && $secretaryTotal > 0);
+
             // 3. DEPT HEAD
-            if ($isDivForm) {
+            if ($isDivForm || $isSecretaryForm) {
                 $needsDeptHead = false;
                 $deptScores = [];
                 $deptTotal = 0.00;
@@ -3938,8 +3947,8 @@ class AdminController extends Controller
                 $divTotal = 0.00;
                 $divSigned = false;
                 $hasDivValue = false;
-            } elseif ($isShForm || $isDhForm) {
-                // Division Head pada 07-006-SH / DH tersimpan di slot 'dept_head' (atau 'div_head')
+            } elseif ($isShForm || $isDhForm || $isSecretaryForm) {
+                // Division Head pada 07-006-SH / DH / SECRETARY tersimpan di slot 'dept_head' (atau 'div_head')
                 $needsDivHead = true;
                 $divScores = $scoresByDoc[$docId]['dept_head'] ?? ($scoresByDoc[$docId]['div_head'] ?? []);
                 $divCalc = !empty($divScores) ? $calcService->calculate($kodeForm, $divScores) : null;
@@ -3967,10 +3976,11 @@ class AdminController extends Controller
             // Aturan revisi: tombol revisi ke suatu tingkat hanya aktif jika tingkat tersebut memang ada dan telah dinilai / ditandatangani
             $canRevisiForeman = $needsForeman && ($foremanSigned || $hasForemanValue);
             $canRevisiSection = $needsSectionHead && ($sectionSigned || $hasSectionValue);
+            $canRevisiSecretary = $needsSecretary && ($secretarySigned || $hasSecretaryValue);
             $canRevisiDept = $needsDeptHead && ($deptSigned || $hasDeptValue);
             $canRevisiDiv = $needsDivHead && ($divSigned || $hasDivValue);
 
-            $hasAnyRevision = $canRevisiForeman || $canRevisiSection || $canRevisiDept || $canRevisiDiv;
+            $hasAnyRevision = $canRevisiForeman || $canRevisiSection || $canRevisiSecretary || $canRevisiDept || $canRevisiDiv;
 
             $enrichedItems[] = (object)[
                 'raw' => $doc,
@@ -4014,12 +4024,20 @@ class AdminController extends Controller
                 'div_signed' => $divSigned,
                 'has_div_value' => $hasDivValue,
 
+                // Secretary
+                'is_secretary' => $isSecretaryForm,
+                'needs_secretary' => $needsSecretary,
+                'secretary_total' => $secretaryTotal,
+                'secretary_signed' => $secretarySigned,
+                'has_secretary_value' => $hasSecretaryValue,
+
                 // Signature count
-                'actual_ttd_count' => ($foremanSigned ? 1 : 0) + ($sectionSigned ? 1 : 0) + ($deptSigned ? 1 : 0) + ($divSigned ? 1 : 0),
+                'actual_ttd_count' => ($foremanSigned ? 1 : 0) + ($sectionSigned ? 1 : 0) + ($secretarySigned ? 1 : 0) + ($deptSigned ? 1 : 0) + ($divSigned ? 1 : 0),
 
                 // Revision capabilities
                 'can_revisi_foreman' => $canRevisiForeman,
                 'can_revisi_section' => $canRevisiSection,
+                'can_revisi_secretary' => $canRevisiSecretary,
                 'can_revisi_dept' => $canRevisiDept,
                 'can_revisi_div' => $canRevisiDiv,
                 'has_any_revision' => $hasAnyRevision,
@@ -4070,9 +4088,9 @@ class AdminController extends Controller
         }
 
         $request->validate([
-            'target_level' => 'nullable|string|in:foreman,section_head,dept_head,div_head',
+            'target_level' => 'nullable|string|in:foreman,section_head,secretary,dept_head,div_head',
             'target_levels' => 'nullable|array',
-            'target_levels.*' => 'string|in:foreman,section_head,dept_head,div_head',
+            'target_levels.*' => 'string|in:foreman,section_head,secretary,dept_head,div_head',
             'alasan' => 'nullable|string|max:500',
             'reset_nilai' => 'nullable|boolean',
         ]);
@@ -4090,6 +4108,8 @@ class AdminController extends Controller
         // Tentukan primary target level (level terendah / paling awal yang dipilih untuk menentukan status dokumen baru)
         if (in_array('foreman', $targetLevels)) {
             $primaryTarget = 'foreman';
+        } elseif (in_array('secretary', $targetLevels)) {
+            $primaryTarget = 'secretary';
         } elseif (in_array('section_head', $targetLevels)) {
             $primaryTarget = 'section_head';
         } elseif (in_array('dept_head', $targetLevels)) {
@@ -4108,24 +4128,47 @@ class AdminController extends Controller
         $scoresByLevel = DB::table('nilai')->where('dokumen_id', $id)->pluck('level')->unique()->toArray();
         $ttdByLevel = DB::table('tanda_tangan')->where('dokumen_id', $id)->pluck('level')->unique()->toArray();
 
-        // Validasi setiap target yang dipilih
-        if (in_array('section_head', $targetLevels) && !in_array('section_head', $scoresByLevel) && !in_array('section_head', $ttdByLevel)) {
-            return back()->with('error', 'Tidak dapat merevisi ke Section Head karena Section Head belum pernah mengisi penilaian untuk dokumen ini.');
-        }
-        if (in_array('dept_head', $targetLevels) && !in_array('dept_head', $scoresByLevel) && !in_array('dept_head', $ttdByLevel)) {
-            return back()->with('error', 'Tidak dapat merevisi ke Department Head karena Department Head belum pernah mengisi penilaian untuk dokumen ini.');
-        }
-        if (in_array('div_head', $targetLevels) && !in_array('div_head', $scoresByLevel) && !in_array('div_head', $ttdByLevel) && $dokumen->status !== 'selesai') {
-            return back()->with('error', 'Tidak dapat merevisi ke Division Head karena Division Head belum menandatangani dokumen ini.');
-        }
-
         $kodeFormDoc = $dokumen->kode_form ?? '';
         $isKaryawan07006 = ($kodeFormDoc === '07-006-KARYAWAN');
-        $isGol4Up = in_array($kodeFormDoc, ['07-006-SH', '07-006-DH', '07-006-DIV', '07-006-KARYAWAN']);
+        $isShFormDoc = ($kodeFormDoc === '07-006-SH');
+        $isDhFormDoc = ($kodeFormDoc === '07-006-DH');
+        $isDivFormDoc = ($kodeFormDoc === '07-006-DIV');
+        $isSecretaryFormDoc = ($kodeFormDoc === '07-006-SECRETARY');
+        $isGol4Up = in_array($kodeFormDoc, ['07-006-SH', '07-006-DH', '07-006-DIV', '07-006-KARYAWAN', '07-006-SECRETARY']);
+
+        // Validasi setiap target yang dipilih (memetakan slot penyimpanan aktual untuk 07-006-SH/DH/DIV/SECRETARY)
+        $hasSlot = fn(string $slot): bool => in_array($slot, $scoresByLevel, true) || in_array($slot, $ttdByLevel, true);
+
+        if (in_array('secretary', $targetLevels) && !$hasSlot('foreman')) {
+            return back()->with('error', 'Tidak dapat merevisi ke Secretary karena Secretary belum pernah mengisi penilaian untuk dokumen ini.');
+        }
+        if (in_array('section_head', $targetLevels)) {
+            $hasSec = $isShFormDoc ? $hasSlot('foreman') : $hasSlot('section_head');
+            if (!$hasSec) {
+                return back()->with('error', 'Tidak dapat merevisi ke Section Head karena Section Head belum pernah mengisi penilaian untuk dokumen ini.');
+            }
+        }
+        if (in_array('dept_head', $targetLevels)) {
+            $hasDept = $isDhFormDoc
+                ? $hasSlot('foreman')
+                : ($isShFormDoc ? $hasSlot('section_head') : $hasSlot('dept_head'));
+            if (!$hasDept) {
+                return back()->with('error', 'Tidak dapat merevisi ke Department Head karena Department Head belum pernah mengisi penilaian untuk dokumen ini.');
+            }
+        }
+        if (in_array('div_head', $targetLevels)) {
+            $hasDiv = ($isShFormDoc || $isDhFormDoc || $isSecretaryFormDoc)
+                ? ($hasSlot('dept_head') || $hasSlot('div_head'))
+                : ($isDivFormDoc ? ($hasSlot('foreman') || $hasSlot('dept_head') || $hasSlot('div_head')) : $hasSlot('div_head'));
+            if (!$hasDiv && $dokumen->status !== 'selesai') {
+                return back()->with('error', 'Tidak dapat merevisi ke Division Head karena Division Head belum menandatangani dokumen ini.');
+            }
+        }
 
         // Tentukan status dokumen baru berdasarkan level paling awal yang dipilih
         $newStatus = match($primaryTarget) {
             'foreman' => ($isGol4Up ? 'menunggu_section_head' : 'menunggu_foreman'),
+            'secretary' => 'menunggu_secretary',
             'section_head' => 'menunggu_section_head',
             'dept_head' => 'menunggu_dept_head',
             'div_head' => 'menunggu_div_head',
@@ -4137,6 +4180,11 @@ class AdminController extends Controller
                 'foreman', 'section_head' => ['section_head', 'dept_head', 'div_head', 'division_head'],
                 'dept_head' => ['dept_head', 'div_head', 'division_head'],
                 'div_head' => ['div_head', 'division_head'],
+            };
+        } elseif ($isDhFormDoc || $isSecretaryFormDoc) {
+            $levelsToInvalidate = match($primaryTarget) {
+                'foreman', 'secretary', 'section_head', 'dept_head' => ['foreman', 'section_head', 'dept_head', 'div_head', 'division_head'],
+                'div_head' => ['dept_head', 'div_head', 'division_head'],
             };
         } elseif ($isGol4Up) {
             $levelsToInvalidate = match($primaryTarget) {
@@ -4181,6 +4229,17 @@ class AdminController extends Controller
                 $scoresToWipe = ['dept_head', 'div_head', 'division_head'];
             } elseif ($primaryTarget === 'div_head') {
                 $scoresToWipe = ['div_head', 'division_head'];
+            }
+        } elseif ($isDhFormDoc || $isSecretaryFormDoc) {
+            if (in_array($primaryTarget, ['foreman', 'secretary', 'section_head', 'dept_head'])) {
+                $scoresToWipe = ['dept_head', 'div_head', 'division_head'];
+                if ($resetNilai) {
+                    $scoresToWipe[] = 'foreman';
+                }
+            } elseif ($primaryTarget === 'div_head') {
+                if ($resetNilai) {
+                    $scoresToWipe[] = 'dept_head';
+                }
             }
         } elseif ($isGol4Up) {
             // Form 07-006:
@@ -4240,7 +4299,7 @@ class AdminController extends Controller
             'hash_dokumen' => null,
             'updated_at' => now()->toDateTimeString(),
         ];
-        if (in_array($newStatus, ['menunggu_foreman', 'draft', 'menunggu_section_head'])) {
+        if (in_array($newStatus, ['menunggu_foreman', 'draft', 'menunggu_section_head', 'menunggu_secretary'])) {
             $docUpdates['total_nilai'] = null;
             $docUpdates['grade_original'] = null;
         }

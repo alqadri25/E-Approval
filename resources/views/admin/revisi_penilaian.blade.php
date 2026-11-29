@@ -159,6 +159,7 @@
                 <select name="status" onchange="this.form.submit()" class="w-full text-xs font-semibold text-slate-700 border border-slate-300 hover:border-slate-400 bg-white py-2 px-2 focus:outline-none focus:border-[#92302e] focus:ring-1 focus:ring-[#92302e] transition shadow-xs cursor-pointer">
                     <option value="">Status Penilaian</option>
                     <option value="menunggu_foreman" {{ $filterStatus === 'menunggu_foreman' ? 'selected' : '' }}>Menunggu Foreman</option>
+                    <option value="menunggu_secretary" {{ $filterStatus === 'menunggu_secretary' ? 'selected' : '' }}>Menunggu Secretary</option>
                     <option value="menunggu_section_head" {{ $filterStatus === 'menunggu_section_head' ? 'selected' : '' }}>Menunggu Section Head</option>
                     <option value="menunggu_dept_head" {{ $filterStatus === 'menunggu_dept_head' ? 'selected' : '' }}>Menunggu Dept Head</option>
                     <option value="menunggu_div_head" {{ $filterStatus === 'menunggu_div_head' ? 'selected' : '' }}>Menunggu Div Head</option>
@@ -577,6 +578,32 @@
                                 </div>
                             </label>
 
+                            <!-- 2b. Option Secretary (Khusus Form Secretary 07-006-SECRETARY) -->
+                            <template x-if="activeDoc && activeDoc.is_secretary">
+                                <label class="relative flex items-start gap-3 p-3 border cursor-pointer transition-all select-none"
+                                       :class="activeDoc && activeDoc.can_revisi_secretary ? (selectedTargets.includes('secretary') ? 'border-[#92302e] bg-red-50/50 ring-1 ring-[#92302e]' : 'border-slate-300 hover:border-slate-400 bg-white') : 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'">
+                                    <input type="checkbox" 
+                                           name="target_levels[]" 
+                                           value="secretary" 
+                                           x-model="selectedTargets"
+                                           :disabled="!activeDoc || !activeDoc.can_revisi_secretary" 
+                                           class="mt-1 text-[#92302e] focus:ring-[#92302e] rounded-none border-slate-300">
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-bold text-xs text-slate-900">Revisi ke Secretary</span>
+                                            <template x-if="!activeDoc || !activeDoc.can_revisi_secretary">
+                                                <span class="text-[10px] font-semibold text-slate-500 bg-slate-200 px-1.5 py-0.5 border border-slate-300">
+                                                    Belum Ada Nilai Secretary
+                                                </span>
+                                            </template>
+                                        </div>
+                                        <p class="text-[11px] text-slate-500 mt-0.5">
+                                            Status dikembalikan ke <strong>Menunggu Secretary</strong>. Secretary dapat mengisi ulang atau mengoreksi nilai mandirinya.
+                                        </p>
+                                    </div>
+                                </label>
+                            </template>
+
                             <!-- 3. Option Department Head -->
                             <label class="relative flex items-start gap-3 p-3 border cursor-pointer transition-all select-none"
                                    :class="activeDoc && activeDoc.can_revisi_dept ? (selectedTargets.includes('dept_head') ? 'border-[#92302e] bg-red-50/50 ring-1 ring-[#92302e]' : 'border-slate-300 hover:border-slate-400 bg-white') : 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'">
@@ -690,6 +717,7 @@ function revisiManager() {
 
         get primaryTargetLevel() {
             if (this.selectedTargets.includes('foreman')) return 'foreman';
+            if (this.selectedTargets.includes('secretary')) return 'secretary';
             if (this.selectedTargets.includes('section_head')) return 'section_head';
             if (this.selectedTargets.includes('dept_head')) return 'dept_head';
             if (this.selectedTargets.includes('div_head')) return 'div_head';
@@ -706,6 +734,8 @@ function revisiManager() {
                 this.selectedTargets = ['div_head'];
             } else if (doc.can_revisi_dept) {
                 this.selectedTargets = ['dept_head'];
+            } else if (doc.can_revisi_secretary) {
+                this.selectedTargets = ['secretary'];
             } else if (doc.can_revisi_section) {
                 this.selectedTargets = ['section_head'];
             } else if (doc.can_revisi_foreman) {
