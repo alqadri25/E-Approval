@@ -41,7 +41,11 @@
     $kodeFormStr = (string)($kodeForm ?? ($dokumen['kode_form'] ?? ''));
     $isGol4Up = \App\Http\Controllers\PenilaianController::isForm07006($kodeFormStr);
     $isSubordinate07006 = $isGol4Up && !\App\Http\Controllers\PenilaianController::isDirectDeptDivSubordinate($karyawan, $dokumen) && !\App\Http\Controllers\PenilaianController::isActualSectionHead($karyawan) && !\App\Http\Controllers\PenilaianController::isActualDeptHead($karyawan) && !\App\Http\Controllers\PenilaianController::isActualDivHead($karyawan);
-    $isTanpaForemanStd = !$isGol4Up && empty($karyawan['nrp_foreman']) && ($kodeFormStr !== '07-004') && !(str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'FOREMAN') || str_contains(strtoupper($karyawan['level_form'] ?? ''), 'FOREMAN'));
+    $requiresForemanByDoc = \App\Http\Controllers\PenilaianController::requiresForemanStage($karyawan, $kodeFormStr, $dokumen['status'] ?? null)
+        || !empty($dokumen['nrp_foreman'])
+        || !empty($ttdByLevel['foreman'])
+        || !empty($scoresByLevel['foreman']);
+    $isTanpaForemanStd = !$isGol4Up && !$requiresForemanByDoc;
     $isForemanForm = ($kodeFormStr === '07-004') || (!\App\Http\Controllers\PenilaianController::isForemanAboveKj5($karyawan, $kodeFormStr) && (str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'FOREMAN') || str_contains(strtoupper($karyawan['level_form'] ?? ''), 'FOREMAN')));
     $showForemanData = !$isTanpaForemanStd || !empty($ttdByLevel['foreman']) || !empty($scoresByLevel['foreman']);
     $currentUserSignatureUrl = $user?->signature_url;

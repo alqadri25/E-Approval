@@ -2656,7 +2656,7 @@ class PenilaianController extends Controller
                     || str_contains(strtoupper((string)($karyawan['jabatan'] ?? '')), 'FOREMAN')
                     || str_contains(strtoupper((string)($karyawan['level_form'] ?? '')), 'FOREMAN')
                     || (!empty($dokumen['nrp_foreman']) && strcasecmp(trim((string)$dokumen['nrp_foreman']), trim((string)($karyawan['nrp'] ?? ''))) === 0);
-                if (empty($karyawan['nrp_foreman']) && !$isGol4Up && !$isForemanSelfSigner) {
+                if (!self::requiresForemanStage($karyawan, $kodeForm, $status) && empty($dokumen['nrp_foreman']) && empty($dbTtdByLevel['foreman']) && !$isGol4Up && !$isForemanSelfSigner) {
                     continue;
                 }
             }
