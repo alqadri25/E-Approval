@@ -5851,16 +5851,95 @@ class PenilaianController extends Controller
         /** @var User $user */
         $user = Auth::user();
 
-        $pdfData = $this->getPdfInstanceForDoc($id, $user);
-        if (!$pdfData) {
+        $dokRow = DB::table('dokumen')->where('id', $id)->first();
+        $dokumen = $dokRow ? (array)$dokRow : $this->repository->find('dokumen', 'id', $id);
+        if (!$dokumen) {
             abort(404, 'Dokumen penilaian tidak ditemukan atau Anda tidak memiliki akses.');
         }
 
-        $response = request()->query('download') ? $pdfData['pdf']->download($pdfData['filename']) : $pdfData['pdf']->stream($pdfData['filename']);
-        $response->header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
-        $response->header('Pragma', 'no-cache');
-        $response->header('Expires', '0');
-        return $response;
+        $karRow = DB::table('karyawan')->where('nrp', $dokumen['nrp'] ?? '')->first();
+        $karyawan = $karRow ? (array)$karRow : $this->repository->find('karyawan', 'nrp', $dokumen['nrp'] ?? '');
+        if (!$karyawan) {
+            abort(404, 'Dokumen penilaian tidak ditemukan atau Anda tidak memiliki akses.');
+        }
+
+        if ($user && $user->isForeman() && strcasecmp((string)($dokumen['nrp'] ?? ''), (string)($user->nrp ?? '')) === 0 && self::isForemanAboveKj5($karyawan, $dokumen['kode_form'] ?? null)) {
+            abort(404, 'Dokumen penilaian tidak ditemukan atau Anda tidak memiliki akses.');
+        }
+        if ($user && !self::canUserAccessKaryawan($user, $karyawan)) {
+            abort(404, 'Dokumen penilaian tidak ditemukan atau Anda tidak memiliki akses.');
+        }
+
+        $visibility = $user ? self::resolveScoreVisibility($user, $dokumen, $karyawan) : [
+            'can_view_foreman' => true,
+            'can_view_section_head' => true,
+            'can_view_dept_head' => true,
+        ];
+        $isSelfDocPdf = $user && (strcasecmp((string)($dokumen['nrp'] ?? ''), (string)($user->nrp ?? '')) === 0);
+
+        $cacheDir = storage_path('app/temp/pdf_cache');
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+
+        $fingerprintData = [
+            'dok' => [
+                $dokumen['updated_at'] ?? '',
+                $dokumen['status'] ?? '',
+                $dokumen['kode_form'] ?? '',
+                $dokumen['total_nilai'] ?? '',
+                $dokumen['grade_original'] ?? '',
+                $dokumen['docking_final'] ?? '',
+                $dokumen['kode_verifikasi'] ?? '',
+                $dokumen['periode_id'] ?? '',
+                $dokumen['nrp_foreman'] ?? '',
+                $dokumen['nrp_section_head'] ?? '',
+                $dokumen['nrp_dept_head'] ?? '',
+                $dokumen['nrp_div_head'] ?? '',
+            ],
+            'kar' => [
+                $karyawan['nama_lengkap'] ?? '',
+                $karyawan['golongan'] ?? '',
+                $karyawan['jabatan'] ?? '',
+                $karyawan['seksi'] ?? '',
+                $karyawan['nama_sect'] ?? '',
+                $karyawan['departemen'] ?? '',
+            ],
+            'nilai' => DB::table('nilai')->where('dokumen_id', $id)->orderBy('level')->orderBy('aspek_kode')->get(['level', 'aspek_kode', 'skor'])->toArray(),
+            'ttd' => DB::table('tanda_tangan')->where('dokumen_id', $id)->orderBy('level')->get(['level', 'tgl_ttd', 'user_id', 'ttd_image'])->toArray(),
+            'ind' => DB::table('indikator')->where('dokumen_id', $id)->first(),
+            'cfg' => DB::table('pengaturan')->orderBy('key')->pluck('value', 'key')->toArray(),
+            'vis' => [$isSelfDocPdf, $visibility],
+            'tpl' => @filemtime(resource_path('views/pdf/penilaian.blade.php')) ?: 0,
+        ];
+        $fingerprint = md5((string)json_encode($fingerprintData));
+        $cachePath = $cacheDir . DIRECTORY_SEPARATOR . "doc_{$id}_{$fingerprint}.pdf";
+
+        $safeName = Str::slug((string)($karyawan['nama_lengkap'] ?? ''), '_') ?: 'karyawan';
+        $safeNrp = preg_replace('/[^A-Za-z0-9._-]/', '-', (string)($karyawan['nrp'] ?? '')) ?: 'nrp';
+        $kodeFormForName = trim((string)($dokumen['kode_form'] ?? '')) ?: self::determineKodeForm($karyawan);
+        $filename = "Penilaian_Karya_{$kodeFormForName}_{$safeNrp}_{$safeName}.pdf";
+
+        if (is_file($cachePath) && @filesize($cachePath) > 512) {
+            $rawPdf = file_get_contents($cachePath);
+        } else {
+            $pdfData = $this->getPdfInstanceForDoc($id, $user);
+            if (!$pdfData) {
+                abort(404, 'Dokumen penilaian tidak ditemukan atau Anda tidak memiliki akses.');
+            }
+            $filename = $pdfData['filename'];
+            $rawPdf = $pdfData['pdf']->output();
+            if (is_string($rawPdf) && strlen($rawPdf) > 512) {
+                @file_put_contents($cachePath, $rawPdf, LOCK_EX);
+            }
+        }
+
+        $disposition = request()->query('download') ? 'attachment' : 'inline';
+        return response($rawPdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
+            'Cache-Control' => 'private, max-age=10',
+        ]);
     }
 
     /**
@@ -6133,16 +6212,18 @@ class PenilaianController extends Controller
         if (array_key_exists('musashiLogoBase64', $sharedAssets)) {
             $musashiLogoBase64 = $sharedAssets['musashiLogoBase64'];
         } else {
-            $logoPath = file_exists(public_path('logomusashi.png'))
-                ? public_path('logomusashi.png')
-                : (file_exists(base_path('logomusashi.png'))
-                    ? base_path('logomusashi.png')
-                    : (file_exists(public_path('musashi.png')) ? public_path('musashi.png') : base_path('musashi.png')));
-            $musashiLogoBase64 = null;
-            if (file_exists($logoPath)) {
-                $logoContent = file_get_contents($logoPath);
-                $musashiLogoBase64 = 'data:image/png;base64,' . base64_encode($logoContent);
-            }
+            $musashiLogoBase64 = Cache::rememberForever('pdf_musashi_logo_base64', function () {
+                $logoPath = file_exists(public_path('logomusashi.png'))
+                    ? public_path('logomusashi.png')
+                    : (file_exists(base_path('logomusashi.png'))
+                        ? base_path('logomusashi.png')
+                        : (file_exists(public_path('musashi.png')) ? public_path('musashi.png') : base_path('musashi.png')));
+                if (file_exists($logoPath)) {
+                    $logoContent = file_get_contents($logoPath);
+                    return 'data:image/png;base64,' . base64_encode($logoContent);
+                }
+                return null;
+            });
         }
 
         $viewData = compact(

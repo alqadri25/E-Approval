@@ -391,49 +391,71 @@ class User extends Authenticatable
         return str_contains($r, 'OPERATOR');
     }
 
+    protected ?bool $cachedHasForemanSubordinates = null;
+
     /**
      * Check if this Section Head has any Foreman subordinates.
      */
     public function hasForemanSubordinates(): bool
     {
+        if ($this->cachedHasForemanSubordinates !== null) {
+            return $this->cachedHasForemanSubordinates;
+        }
+
         if (!$this->isSectionHead()) {
-            return false;
+            return $this->cachedHasForemanSubordinates = false;
         }
 
         // Non-structural KJ > 5 users evaluate themselves only, have no foreman subordinates
         if (!$this->isStructuralSectionHead()) {
-            return false;
+            return $this->cachedHasForemanSubordinates = false;
         }
 
         // Section Head tanpa bawahan foreman di Musashi:
         // - SH-11310 / Dwi Cahyono (Section Head C - PROD 1)
         // - 99999 / AL QADRI (Section Head FACTORY 3 - PROD 2)
         if (in_array((string)$this->nrp, ['SH-11310', '99999'], true) || in_array(strtolower((string)$this->email), ['section.c@musashi.co.id', 'section.p1a@musashi.co.id', 'al.qadri@musashi.co.id', 'section.e@musashi.co.id'], true)) {
-            return false;
+            return $this->cachedHasForemanSubordinates = false;
         }
 
-        try {
-            $repository = app(\App\Contracts\SheetRepositoryInterface::class);
-            $allKaryawan = $repository->all('karyawan');
+        $cacheKey = 'user_has_foreman_' . strtolower(trim((string)$this->nrp));
+        return $this->cachedHasForemanSubordinates = \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function () {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('karyawan')) {
+                    $nrpLower = strtolower(trim((string)$this->nrp));
+                    $exists = \Illuminate\Support\Facades\DB::table('karyawan')
+                        ->whereRaw('LOWER(TRIM(COALESCE(nrp_section_head, ""))) = ?', [$nrpLower])
+                        ->whereRaw('LOWER(TRIM(COALESCE(nrp, ""))) != ?', [$nrpLower])
+                        ->where(function ($q) {
+                            $q->whereRaw("TRIM(COALESCE(nrp_foreman, '')) != ''")
+                              ->orWhereRaw("LOWER(COALESCE(jabatan, '')) LIKE ?", ['%foreman%']);
+                        })
+                        ->exists();
+                    return $exists;
+                }
 
-            foreach ($allKaryawan as $k) {
-                if (!empty($k['nrp_section_head']) && strcasecmp($k['nrp_section_head'], $this->nrp) === 0) {
-                    if (strcasecmp($k['nrp'], $this->nrp) === 0) {
-                        continue;
-                    }
-                    if (!empty($k['nrp_foreman'])) {
-                        return true;
-                    }
-                    if (stripos($k['jabatan'] ?? '', 'FOREMAN') !== false) {
-                        return true;
+                $repository = app(\App\Contracts\SheetRepositoryInterface::class);
+                $allKaryawan = $repository->all('karyawan');
+
+                foreach ($allKaryawan as $k) {
+                    if (!empty($k['nrp_section_head']) && strcasecmp($k['nrp_section_head'], $this->nrp) === 0) {
+                        if (strcasecmp($k['nrp'], $this->nrp) === 0) {
+                            continue;
+                        }
+                        if (!empty($k['nrp_foreman'])) {
+                            return true;
+                        }
+                        if (stripos($k['jabatan'] ?? '', 'FOREMAN') !== false) {
+                            return true;
+                        }
                     }
                 }
+            } catch (\Throwable $e) {
+                return false;
             }
-        } catch (\Throwable $e) {
-            return false;
-        }
 
-        return false;
+            return false;
+        });
     }
 
     /**

@@ -124,7 +124,7 @@ class SheetRepository implements SheetRepositoryInterface
     {
         $cacheKey = "sheet_all_{$table}";
         if (in_array($table, ['karyawan', 'users', 'dokumen', 'nilai', 'tanda_tangan', 'indikator'])) {
-            $cacheTtl = min($cacheTtl ?? 3600, 15);
+            $cacheTtl = min($cacheTtl ?? 3600, 60);
         } else {
             $cacheTtl = $cacheTtl ?? config('google.cache_ttl', 3600);
         }
@@ -133,14 +133,24 @@ class SheetRepository implements SheetRepositoryInterface
             $localTable = $this->getLocalTableName($table);
 
             // 1. FAST LOCAL-FIRST: Check local SQLite database first (< 1ms)
-            if (Schema::hasTable($localTable)) {
+            $localTableExists = Schema::hasTable($localTable);
+            if ($localTableExists) {
                 $localRows = $this->getFromLocal($table);
                 if (!empty($localRows)) {
                     return $localRows;
                 }
+
+                // Avoid blocking HTTP fallback on every request when table is legitimately empty
+                if (
+                    Cache::has("sheet_empty_checked_{$table}")
+                    || Cache::has('google_local_write_pending')
+                    || (in_array($table, ['karyawan', 'users'], true) && Cache::has('last_karyawan_users_mirror_sync'))
+                ) {
+                    return [];
+                }
             }
 
-            // 2. Fetch fresh data from Google Apps Script Web App only if local DB is empty
+            // 2. Fetch fresh data from Google Apps Script Web App only if local DB is empty & unchecked
             $appscriptTables = [
                 'karyawan', 'dokumen', 'users', 'kuota_departemen', 'nilai', 'indikator', 'tanda_tangan', 'pengaturan', 'audit_log'
             ];
@@ -156,7 +166,7 @@ class SheetRepository implements SheetRepositoryInterface
                     }
 
                     foreach ($tableVariants as $sheetTable) {
-                        $response = \Illuminate\Support\Facades\Http::timeout(5)->withoutVerifying()->get($appscriptUrl, [
+                        $response = \Illuminate\Support\Facades\Http::timeout(3)->withoutVerifying()->get($appscriptUrl, [
                             'action' => 'get_table',
                             'table' => $sheetTable,
                         ]);
@@ -172,7 +182,9 @@ class SheetRepository implements SheetRepositoryInterface
                             }
                         }
                     }
+                    Cache::put("sheet_empty_checked_{$table}", true, 600);
                 } catch (\Throwable $e) {
+                    Cache::put("sheet_empty_checked_{$table}", true, 120);
                     Log::warning("Apps Script read failed for table '{$table}': " . $e->getMessage() . ". Falling back to local database.");
                 }
             }

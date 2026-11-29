@@ -1028,7 +1028,7 @@
 
     <!-- Scrollable Main Content (Ultra Responsive: Tablets/NexMax, Small/Medium/Wide Laptops, Desktop Monitors, TVs/4K) -->
     <main class="flex-1 overflow-y-auto px-3.5 pt-3.5 pb-6 sm:px-6 sm:pt-4 sm:pb-8 lg:px-6 lg:pt-4.5 lg:pb-8">
-      <div class="w-full max-w-[1920px] 2xl:max-w-[2400px] mx-auto">
+      <div id="spa-main-container" class="w-full max-w-[1920px] 2xl:max-w-[2400px] mx-auto">
         <!-- Global Pop-up Notification Toast (Auto-dismiss 4-5s, no double, crisp Musashi styling) -->
     <div class="fixed top-5 right-5 z-50 flex flex-col gap-3 max-w-md w-full px-4 sm:px-0 pointer-events-none" aria-live="polite">
         @if(session('success'))
@@ -1159,75 +1159,474 @@
     }, { passive: true });
   </script>
 
-  @stack('scripts')
-  <script>
-        // Instant Top Loading Progress Bar on Navigation Click
-    document.addEventListener('click', function(e) {
-      const link = e.target.closest('a');
-      if (link && link.href && link.target !== '_blank' && !link.href.includes('#') && !link.href.includes('javascript') && !link.hasAttribute('download')) {
-        const bar = document.getElementById('page-progress-bar');
-        if (bar) {
-          bar.style.opacity = '1';
-          bar.style.width = '80%';
-        }
+  <div id="spa-scripts-container">
+    @stack('scripts')
+  </div>
+  <script id="spa-router-script">
+    (function() {
+      if (window.__spaRouterInitialized) return;
+      window.__spaRouterInitialized = true;
+
+      // 1. Session Keep-Alive Heartbeat: Ping /session-keepalive every 40s so session never expires
+      function sendSessionHeartbeat() {
+        fetch('/session-keepalive', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+          .catch(function() {});
       }
-    });
+      setInterval(sendSessionHeartbeat, 40000);
+      setTimeout(sendSessionHeartbeat, 500);
 
-    // 1. Session Keep-Alive Heartbeat: Ping /session-keepalive every 40s so the session never expires
-    function sendSessionHeartbeat() {
-      fetch('/session-keepalive', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-        .catch(function() {});
-    }
-    setInterval(sendSessionHeartbeat, 40000);
-    // Send initial heartbeat on page load
-    sendSessionHeartbeat();
+      // 2. Ultra-Fast In-Memory SPA Cache + Background Revalidation
+      var SPA_CACHE_TTL_MS = 45000;
+      var SPA_CACHE_MAX = 40;
+      window.__spaCache = new Map();
+      window.__spaInflight = new Map();
+      window.__pdfPrefetched = new Set();
+      window.__lastMirrorSyncTs = 0;
+      var activeNavSeq = 0;
 
-    // 2. Ultra-Fast Navigation: Instant Prefetch & Preload for Sidebar links
-    document.addEventListener('DOMContentLoaded', function() {
-      const prefetchedUrls = new Set();
-      
-      function prefetchUrl(href) {
-        if (!href || prefetchedUrls.has(href) || href.includes('/logout') || href.includes('/export') || href.includes('#')) return;
-        prefetchedUrls.add(href);
-        const linkTag = document.createElement('link');
-        linkTag.rel = 'prefetch';
-        linkTag.href = href;
-        document.head.appendChild(linkTag);
-      }
+      window.__spaClearCache = function() {
+        window.__spaCache.clear();
+      };
 
-      // Proactively prefetch main navigation destinations
-      setTimeout(function() {
-        prefetchUrl('/dashboard');
-        prefetchUrl('/admin/karyawan');
-        prefetchUrl('/admin/target-kuota');
-        prefetchUrl('/admin/manajemen-akun');
-        prefetchUrl('/admin/pusat-laporan');
-        prefetchUrl('/penilaian');
-      }, 300);
+      // Automatically invalidate SPA cache whenever a mutation (POST/PUT/PATCH/DELETE) completes
+      document.addEventListener('submit', function() {
+        window.__spaCache.clear();
+      }, true);
 
-      // Instant prefetch on mouse hover and touch start
-      document.querySelectorAll('aside a[href^="/"], nav a[href^="/"]').forEach(function(link) {
-        const href = link.getAttribute('href');
-        link.addEventListener('mouseenter', function() { prefetchUrl(href); }, { passive: true });
-        link.addEventListener('touchstart', function() { prefetchUrl(href); }, { passive: true });
-      });
-
-      // Ultra-fast instant click loader bar for 0.0001s perceived feedback
-      document.addEventListener('click', function(e) {
-        const link = e.target.closest('a');
-        if (link && link.href && !link.target && !link.hasAttribute('download') && link.origin === window.location.origin && !link.href.includes('#') && !link.href.includes('/logout')) {
-          let bar = document.getElementById('top-instant-loader');
-          if (!bar) {
-            bar = document.createElement('div');
-            bar.id = 'top-instant-loader';
-            bar.style.cssText = 'position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,#92302e,#e18886,#92302e);z-index:99999;transition:width 0.15s ease;width:0%;box-shadow:0 0 10px rgba(146,48,46,0.8);pointer-events:none;';
-            document.body.appendChild(bar);
+      if (typeof window.fetch === 'function' && !window.fetch.__spaWrapped) {
+        var origFetch = window.fetch.bind(window);
+        var wrappedFetch = function(input, init) {
+          var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+          var urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          var p = origFetch(input, init);
+          if (method !== 'GET' && method !== 'HEAD' && !urlStr.includes('/api/sync-mirror') && !urlStr.includes('/session-keepalive')) {
+            p.then(function(res) {
+              if (res && res.ok) window.__spaCache.clear();
+            }).catch(function() {});
           }
-          bar.style.width = '40%';
-          setTimeout(() => { if (bar) bar.style.width = '85%'; }, 30);
+          return p;
+        };
+        wrappedFetch.__spaWrapped = true;
+        window.fetch = wrappedFetch;
+      }
+
+      function normalizeUrlKey(href) {
+        var u = new URL(href, window.location.href);
+        return u.pathname + u.search;
+      }
+
+      function isSpaEligibleUrl(urlObj, anchorEl) {
+        if (!urlObj || urlObj.origin !== window.location.origin) return false;
+        if (anchorEl) {
+          if (anchorEl.target && anchorEl.target !== '_self') return false;
+          if (anchorEl.hasAttribute('download') || anchorEl.hasAttribute('data-no-spa')) return false;
+          var rawHref = (anchorEl.getAttribute('href') || '').trim();
+          if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) return false;
         }
+        var p = urlObj.pathname.toLowerCase();
+        var s = urlObj.search.toLowerCase();
+        if (p.includes('/logout') || p.includes('/export') || p.includes('/pdf') || p.startsWith('/storage/') || p.startsWith('/api/')) return false;
+        if (s.includes('download=') || s.includes('sync=') || s.includes('refresh=')) return false;
+        return true;
+      }
+
+      function showLoaderBar() {
+        var bar = document.getElementById('top-instant-loader');
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'top-instant-loader';
+          bar.style.cssText = 'position:fixed;top:0;left:0;height:2.5px;background:linear-gradient(90deg,#92302e,#ffffff,#92302e);z-index:99999;transition:width 0.12s ease,opacity 0.15s ease;width:0%;opacity:0;pointer-events:none;';
+          document.body.appendChild(bar);
+        }
+        bar.style.opacity = '1';
+        bar.style.width = '55%';
+        return bar;
+      }
+
+      function hideLoaderBar() {
+        var bar = document.getElementById('top-instant-loader');
+        if (bar) {
+          bar.style.width = '100%';
+          setTimeout(function() {
+            if (bar) {
+              bar.style.opacity = '0';
+              bar.style.width = '0%';
+            }
+          }, 90);
+        }
+      }
+
+      function setCachedHtml(key, html, finalUrl) {
+        if (window.__spaCache.size >= SPA_CACHE_MAX) {
+          var oldestKey = window.__spaCache.keys().next().value;
+          if (oldestKey) window.__spaCache.delete(oldestKey);
+        }
+        window.__spaCache.set(key, { html: html, finalUrl: finalUrl, ts: Date.now() });
+      }
+
+      function getCachedHtml(key) {
+        var entry = window.__spaCache.get(key);
+        if (!entry) return null;
+        if ((Date.now() - entry.ts) > SPA_CACHE_TTL_MS) {
+          window.__spaCache.delete(key);
+          return null;
+        }
+        return entry;
+      }
+
+      function fetchPageHtml(href, bypassCache) {
+        var urlObj = new URL(href, window.location.href);
+        var key = urlObj.pathname + urlObj.search;
+
+        if (!bypassCache) {
+          var cached = getCachedHtml(key);
+          if (cached) return Promise.resolve({ html: cached.html, finalUrl: cached.finalUrl, fromCache: true });
+          if (window.__spaInflight.has(key)) return window.__spaInflight.get(key);
+        }
+
+        var reqPromise = fetch(urlObj.href, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'SPA', 'Accept': 'text/html' }
+        }).then(function(res) {
+          window.__spaInflight.delete(key);
+          if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'ERR'));
+          if (res.redirected && res.url && new URL(res.url).pathname === '/login') {
+            throw new Error('AUTH_REDIRECT');
+          }
+          var ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct && !ct.includes('text/html')) throw new Error('NOT_HTML');
+          return res.text().then(function(html) {
+            if (!html.includes('id="spa-main-container"')) throw new Error('NO_SPA_CONTAINER');
+            var resolvedUrl = res.url || urlObj.href;
+            setCachedHtml(key, html, resolvedUrl);
+            var resolvedKey = normalizeUrlKey(resolvedUrl);
+            if (resolvedKey !== key) setCachedHtml(resolvedKey, html, resolvedUrl);
+            return { html: html, finalUrl: resolvedUrl, fromCache: false };
+          });
+        }).catch(function(err) {
+          window.__spaInflight.delete(key);
+          throw err;
+        });
+
+        window.__spaInflight.set(key, reqPromise);
+        return reqPromise;
+      }
+
+      function prefetchPage(href) {
+        try {
+          var urlObj = new URL(href, window.location.href);
+          if (urlObj.pathname.toLowerCase().includes('/pdf') && !urlObj.search.toLowerCase().includes('download=')) {
+            if (!window.__pdfPrefetched.has(urlObj.href)) {
+              window.__pdfPrefetched.add(urlObj.href);
+              fetch(urlObj.href, { credentials: 'same-origin' }).catch(function() {});
+            }
+            return;
+          }
+          if (!isSpaEligibleUrl(urlObj, null)) return;
+          var key = urlObj.pathname + urlObj.search;
+          if (key === (window.location.pathname + window.location.search)) return;
+          if (getCachedHtml(key) || window.__spaInflight.has(key)) return;
+          fetchPageHtml(urlObj.href, false).catch(function() {});
+        } catch (e) {}
+      }
+
+      // Sync exact sidebar active/inactive styling from server-rendered document
+      function syncSidebarFromDoc(parsedDoc) {
+        var newNav = parsedDoc.querySelector('aside nav');
+        var curNav = document.querySelector('aside nav');
+        if (newNav && curNav) {
+          var newMap = new Map();
+          newNav.querySelectorAll('a[href]').forEach(function(a) {
+            try { newMap.set(normalizeUrlKey(a.getAttribute('href')), a); } catch (e) {}
+          });
+          curNav.querySelectorAll('a[href]').forEach(function(a) {
+            try {
+              var k = normalizeUrlKey(a.getAttribute('href'));
+              var match = newMap.get(k);
+              if (match) {
+                a.className = match.className;
+                var curSvg = a.querySelector('svg');
+                var newSvg = match.querySelector('svg');
+                if (curSvg && newSvg) curSvg.setAttribute('class', newSvg.getAttribute('class') || '');
+                var curDot = a.querySelector('span.w-1\\.5');
+                var newDot = match.querySelector('span.w-1\\.5');
+                if (curDot && newDot) curDot.className = newDot.className;
+              }
+            } catch (e) {}
+          });
+        }
+
+        // Sync mobile drawer nav classes too
+        var newMobLinks = parsedDoc.querySelectorAll('div[x-show="mobileMenu"] nav a[href]');
+        var curMobLinks = document.querySelectorAll('div[x-show="mobileMenu"] nav a[href]');
+        if (newMobLinks.length && curMobLinks.length) {
+          var mobMap = new Map();
+          newMobLinks.forEach(function(a) {
+            try { mobMap.set(normalizeUrlKey(a.getAttribute('href')), a); } catch (e) {}
+          });
+          curMobLinks.forEach(function(a) {
+            try {
+              var m = mobMap.get(normalizeUrlKey(a.getAttribute('href')));
+              if (m) a.className = m.className;
+            } catch (e) {}
+          });
+        }
+      }
+
+      function applyOptimisticSidebarHighlight(clickedAnchor) {
+        var curNav = clickedAnchor ? clickedAnchor.closest('aside nav') : null;
+        if (!curNav) return;
+        curNav.querySelectorAll('a[href]').forEach(function(a) {
+          var isSub = !!a.closest('div[x-show="openTarget"]');
+          if (a === clickedAnchor) {
+            if (isSub) {
+              a.className = 'flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-none transition-all bg-[#b2373b] text-white font-semibold shadow-md shadow-black/20 border border-white/20';
+            } else {
+              a.className = 'flex items-center gap-3.5 px-4 py-2.5 text-[13px] transition-all bg-[#b2373b] text-white font-bold shadow-md shadow-black/20 border border-white/10';
+            }
+          } else if (a.className.includes('bg-[#b2373b]')) {
+            if (isSub) {
+              a.className = 'flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-none transition-all text-white/80 hover:text-white hover:bg-white/10 font-medium';
+            } else {
+              a.className = 'flex items-center gap-3.5 px-4 py-2.5 text-[13px] transition-all text-white/85 hover:text-white hover:bg-white/10 font-medium group';
+            }
+          }
+        });
+      }
+
+      // Safely execute inline scripts inside an isolated scope while hoisting top-level function declarations to window
+      function executeExtractedScripts(scriptTexts) {
+        var dclCallbacks = [];
+        var origDocAdd = document.addEventListener.bind(document);
+        document.addEventListener = function(type, listener, options) {
+          if (type === 'DOMContentLoaded' && typeof listener === 'function') {
+            dclCallbacks.push(listener);
+            return;
+          }
+          return origDocAdd(type, listener, options);
+        };
+
+        try {
+          for (var i = 0; i < scriptTexts.length; i++) {
+            var code = scriptTexts[i];
+            if (!code || !code.trim()) continue;
+            var exportLines = [];
+            var fnRe = /^[ \t]{0,8}function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/gm;
+            var fm;
+            while ((fm = fnRe.exec(code)) !== null) {
+              exportLines.push('if (typeof ' + fm[1] + ' === "function") window.' + fm[1] + ' = ' + fm[1] + ';');
+            }
+            var wrapped = '(function(){\n' + code + '\n' + exportLines.join('\n') + '\n})();';
+            var runner = new Function(wrapped);
+            runner();
+          }
+        } finally {
+          document.addEventListener = origDocAdd;
+        }
+        return dclCallbacks;
+      }
+
+      function applyParsedDocument(parsedDoc, targetUrl, pushHistory) {
+        var curMain = document.getElementById('spa-main-container');
+        var newMain = parsedDoc.getElementById('spa-main-container');
+        if (!curMain || !newMain) {
+          throw new Error('SPA container missing');
+        }
+
+        // Destroy active Chart.js instances before removing canvases
+        if (window.Chart && window.Chart.instances) {
+          try {
+            Object.values(window.Chart.instances).forEach(function(ch) {
+              if (ch && typeof ch.destroy === 'function') ch.destroy();
+            });
+          } catch (e) {}
+        }
+
+        // Extract inline scripts from newMain and newScripts before inserting clean HTML
+        var scriptTexts = [];
+        newMain.querySelectorAll('script').forEach(function(sc) {
+          if (!sc.src && sc.textContent) scriptTexts.push(sc.textContent);
+          sc.parentNode.removeChild(sc);
+        });
+        var newScripts = parsedDoc.getElementById('spa-scripts-container');
+        if (newScripts) {
+          newScripts.querySelectorAll('script').forEach(function(sc) {
+            if (!sc.src && sc.textContent) scriptTexts.push(sc.textContent);
+          });
+        }
+
+        // Update document title & CSRF token if rotated
+        if (parsedDoc.title) document.title = parsedDoc.title;
+        var newCsrf = parsedDoc.querySelector('meta[name="csrf-token"]');
+        var curCsrf = document.querySelector('meta[name="csrf-token"]');
+        if (newCsrf && curCsrf) curCsrf.setAttribute('content', newCsrf.getAttribute('content') || '');
+
+        // Sync sidebar active highlights
+        syncSidebarFromDoc(parsedDoc);
+
+        // Swap main HTML
+        curMain.innerHTML = newMain.innerHTML;
+
+        // Scroll main container to top cleanly
+        var mainScroll = curMain.closest('main');
+        if (mainScroll) mainScroll.scrollTop = 0;
+
+        // Close mobile drawer if open
+        try {
+          if (window.Alpine && typeof window.Alpine.$data === 'function') {
+            var bodyData = window.Alpine.$data(document.body);
+            if (bodyData && 'mobileMenu' in bodyData) bodyData.mobileMenu = false;
+          }
+        } catch (e) {}
+
+        // Synchronously execute page scripts (BEFORE Alpine microtask inspects new DOM)
+        var dclCallbacks = executeExtractedScripts(scriptTexts);
+
+        // Trigger Chart.js / DOMContentLoaded initializers right away
+        for (var j = 0; j < dclCallbacks.length; j++) {
+          try { dclCallbacks[j].call(document); } catch (err) { console.error('SPA DCL error:', err); }
+        }
+
+        if (pushHistory && targetUrl) {
+          try {
+            history.pushState({ spaUrl: targetUrl }, '', targetUrl);
+          } catch (e) {}
+        }
+
+        // Schedule silent background Google Sheet mirror check for Admin/Superadmin master pages
+        maybeRunBackgroundMirrorCheck(targetUrl || window.location.href);
+      }
+
+      function maybeRunBackgroundMirrorCheck(currentUrl) {
+        try {
+          var u = new URL(currentUrl, window.location.href);
+          var p = u.pathname.toLowerCase();
+          var isMasterPage = p.includes('/admin/karyawan') || p.includes('/superadmin/karyawan') || p.includes('/admin/manajemen-akun') || p.includes('/superadmin/users');
+          if (!isMasterPage) return;
+
+          var now = Date.now();
+          if ((now - window.__lastMirrorSyncTs) < 12000) return;
+          window.__lastMirrorSyncTs = now;
+
+          var csrfEl = document.querySelector('meta[name="csrf-token"]');
+          var csrf = csrfEl ? csrfEl.getAttribute('content') : '';
+          origFetchIfAvailable('/api/sync-mirror', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'X-CSRF-TOKEN': csrf,
+              'Accept': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest'
+            }
+          }).then(function(res) {
+            return res && res.ok ? res.json() : null;
+          }).then(function(data) {
+            if (data && data.changed) {
+              window.__spaCache.clear();
+              var stayPath = window.location.pathname + window.location.search;
+              if (stayPath === (u.pathname + u.search)) {
+                navigateSpa(window.location.href, false, true);
+              }
+            }
+          }).catch(function() {});
+        } catch (e) {}
+      }
+
+      function origFetchIfAvailable(url, opts) {
+        return window.fetch(url, opts);
+      }
+
+      function navigateSpa(targetUrl, pushHistory, bypassCache, clickedAnchor) {
+        var seq = ++activeNavSeq;
+        var key = normalizeUrlKey(targetUrl);
+        var hasCached = !bypassCache && !!getCachedHtml(key);
+
+        if (clickedAnchor) applyOptimisticSidebarHighlight(clickedAnchor);
+
+        var loaderTimer = null;
+        if (!hasCached) {
+          loaderTimer = setTimeout(showLoaderBar, 25);
+        }
+
+        fetchPageHtml(targetUrl, !!bypassCache).then(function(res) {
+          if (loaderTimer) clearTimeout(loaderTimer);
+          if (seq !== activeNavSeq) return;
+          var parser = new DOMParser();
+          var parsedDoc = parser.parseFromString(res.html, 'text/html');
+          applyParsedDocument(parsedDoc, res.finalUrl || targetUrl, pushHistory);
+          hideLoaderBar();
+        }).catch(function() {
+          if (loaderTimer) clearTimeout(loaderTimer);
+          hideLoaderBar();
+          if (seq === activeNavSeq) {
+            window.location.href = targetUrl;
+          }
+        });
+      }
+
+      // Click handler for instant SPA navigation
+      document.addEventListener('click', function(e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var link = e.target.closest('a');
+        if (!link) return;
+        var urlObj;
+        try { urlObj = new URL(link.href, window.location.href); } catch (err) { return; }
+        if (!isSpaEligibleUrl(urlObj, link)) return;
+
+        e.preventDefault();
+        var isSameUrl = (urlObj.pathname + urlObj.search) === (window.location.pathname + window.location.search);
+        navigateSpa(urlObj.href, !isSameUrl, isSameUrl, link);
       });
-    });
+
+      // Instant hover / touch prefetch on any link
+      document.addEventListener('pointerenter', function(e) {
+        var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (link) prefetchPage(link.href);
+      }, { capture: true, passive: true });
+
+      document.addEventListener('touchstart', function(e) {
+        var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (link) prefetchPage(link.href);
+      }, { capture: true, passive: true });
+
+      // Browser Back / Forward support
+      window.addEventListener('popstate', function() {
+        navigateSpa(window.location.href, false, false, null);
+      });
+
+      // Staggered idle warmup of all sidebar links for instant <1ms first click across ALL roles
+      function warmAllSidebarLinks() {
+        var seen = new Set();
+        var queue = [];
+        document.querySelectorAll('aside a[href], div[x-show="mobileMenu"] nav a[href]').forEach(function(a) {
+          try {
+            var u = new URL(a.href, window.location.href);
+            if (!isSpaEligibleUrl(u, a)) return;
+            var k = u.pathname + u.search;
+            if (k === (window.location.pathname + window.location.search) || seen.has(k)) return;
+            seen.add(k);
+            queue.push(u.href);
+          } catch (e) {}
+        });
+
+        var idx = 0;
+        function next() {
+          if (idx >= queue.length) return;
+          var href = queue[idx++];
+          prefetchPage(href);
+          setTimeout(next, 65);
+        }
+        setTimeout(next, 120);
+        maybeRunBackgroundMirrorCheck(window.location.href);
+      }
+
+      if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        warmAllSidebarLinks();
+      } else {
+        document.addEventListener('DOMContentLoaded', warmAllSidebarLinks);
+      }
+    })();
   </script>
 
 </body>

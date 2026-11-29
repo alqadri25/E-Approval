@@ -1006,9 +1006,15 @@ class GoogleSyncService
      */
     public static function applyKaryawanAndUsersMirrorFromSheet(?array $empRows, ?array $userRows): array
     {
-        $stats = ['karyawan_synced' => false, 'users_synced' => false, 'karyawan_count' => null, 'users_count' => null];
+        $stats = ['karyawan_synced' => false, 'users_synced' => false, 'karyawan_count' => null, 'users_count' => null, 'changed' => false];
 
         if ($empRows !== null) {
+            $empBeforeRows = DB::table('karyawan')
+                ->select('nrp', 'nama_lengkap', 'golongan', 'jabatan', 'departemen', 'division')
+                ->orderBy('nrp')
+                ->get();
+            $empHashBefore = md5(json_encode($empBeforeRows));
+
             $karyawanCols = Schema::getColumnListing('karyawan');
             $karyawanColSet = array_flip($karyawanCols);
             $systemAccountNrps = User::whereIn('role', ['admin', 'superadmin'])->pluck('nrp')->map(fn($n) => strtolower(trim((string)$n)))->filter()->toArray();
@@ -1062,25 +1068,40 @@ class GoogleSyncService
                 }
             });
 
-            try {
-                $repo = app(\App\Contracts\SheetRepositoryInterface::class);
-                $repo->clearCache('karyawan');
-                $repo->clearCache('dokumen');
-                $repo->clearCache('nilai');
-                $repo->clearCache('indikator');
-                $repo->clearCache('tanda_tangan');
-            } catch (\Throwable $e) {}
-            Cache::forget('sheet_all_karyawan');
-            Cache::forget('sheet_all_dokumen');
-            Cache::forget('sheet_all_nilai');
-            Cache::forget('sheet_all_indikator');
-            Cache::forget('sheet_all_tanda_tangan');
+            $empAfterRows = DB::table('karyawan')
+                ->select('nrp', 'nama_lengkap', 'golongan', 'jabatan', 'departemen', 'division')
+                ->orderBy('nrp')
+                ->get();
+            $empHashAfter = md5(json_encode($empAfterRows));
+
+            if ($empHashBefore !== $empHashAfter) {
+                $stats['changed'] = true;
+                try {
+                    $repo = app(\App\Contracts\SheetRepositoryInterface::class);
+                    $repo->clearCache('karyawan');
+                    $repo->clearCache('dokumen');
+                    $repo->clearCache('nilai');
+                    $repo->clearCache('indikator');
+                    $repo->clearCache('tanda_tangan');
+                } catch (\Throwable $e) {}
+                Cache::forget('sheet_all_karyawan');
+                Cache::forget('sheet_all_dokumen');
+                Cache::forget('sheet_all_nilai');
+                Cache::forget('sheet_all_indikator');
+                Cache::forget('sheet_all_tanda_tangan');
+            }
 
             $stats['karyawan_synced'] = true;
-            $stats['karyawan_count'] = DB::table('karyawan')->count();
+            $stats['karyawan_count'] = count($empAfterRows);
         }
 
         if ($userRows !== null) {
+            $usersBeforeRows = DB::table('app_users')
+                ->select('id', 'nrp', 'nama', 'email', 'role', 'divisi', 'departemen', 'aktif', 'password')
+                ->orderBy('id')
+                ->get();
+            $usersHashBefore = md5(json_encode($usersBeforeRows));
+
             DB::transaction(function () use ($userRows) {
                 $keptUserIds = [];
                 $sheetAdminCount = 0;
@@ -1196,13 +1217,22 @@ class GoogleSyncService
                 $pruneQuery->delete();
             });
 
-            try {
-                app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
-            } catch (\Throwable $e) {}
-            Cache::forget('sheet_all_users');
+            $usersAfterRows = DB::table('app_users')
+                ->select('id', 'nrp', 'nama', 'email', 'role', 'divisi', 'departemen', 'aktif', 'password')
+                ->orderBy('id')
+                ->get();
+            $usersHashAfter = md5(json_encode($usersAfterRows));
+
+            if ($usersHashBefore !== $usersHashAfter) {
+                $stats['changed'] = true;
+                try {
+                    app(\App\Contracts\SheetRepositoryInterface::class)->clearCache('users');
+                } catch (\Throwable $e) {}
+                Cache::forget('sheet_all_users');
+            }
 
             $stats['users_synced'] = true;
-            $stats['users_count'] = DB::table('app_users')->count();
+            $stats['users_count'] = count($usersAfterRows);
         }
 
         return $stats;

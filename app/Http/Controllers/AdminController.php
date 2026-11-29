@@ -152,10 +152,12 @@ class AdminController extends Controller
         /** @var User $user */
         $user = Auth::user();
 
-        // Selaraskan otomatis dengan Google Spreadsheet agar penghapusan/kosong di Spreadsheet langsung tercermin di halaman
-        try {
-            \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet($request->boolean('sync'));
-        } catch (\Throwable $e) {}
+        // Sinkronisasi paksa hanya jika diminta eksplisit via ?sync=1; selain itu dirender instan & dicek latar belakang via /api/sync-mirror
+        if ($request->boolean('sync') || $request->boolean('refresh')) {
+            try {
+                \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet(true);
+            } catch (\Throwable $e) {}
+        }
 
         $allKaryawan = $this->repository->all('karyawan');
         $allDocs = $this->repository->all('dokumen');

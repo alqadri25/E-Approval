@@ -28,6 +28,12 @@ class SyncGoogleRowCommand extends Command
     {
         $action = strtolower(trim($this->argument('action')));
 
+        if ($action === 'pull_mirror') {
+            $res = GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet(true);
+            $this->info('Mirror sync completed: ' . json_encode($res));
+            return Command::SUCCESS;
+        }
+
         if ($action === 'delete_user') {
             $nrp = trim((string)$this->option('nrp'));
             $email = trim((string)$this->option('email'));

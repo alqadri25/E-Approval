@@ -7,7 +7,10 @@ use App\Repositories\SheetRepository;
 use App\Services\GoogleClientService;
 use App\Models\User;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -34,14 +37,29 @@ class AppServiceProvider extends ServiceProvider
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
 
-        // Ensure 'password' column exists in app_users
-        try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('app_users') && !\Illuminate\Support\Facades\Schema::hasColumn('app_users', 'password')) {
-                \Illuminate\Support\Facades\Schema::table('app_users', function (\Illuminate\Database\Schema\Blueprint $table) {
-                    $table->string('password', 255)->nullable()->after('password_hash');
-                });
-            }
-        } catch (\Throwable $e) {}
+        // Optimize SQLite performance (WAL mode, memory temp_store, busy_timeout) once per process
+        static $sqliteConfigured = false;
+        if (!$sqliteConfigured && config('database.default') === 'sqlite') {
+            $sqliteConfigured = true;
+            try {
+                $pdo = DB::connection('sqlite')->getPdo();
+                $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-8000; PRAGMA busy_timeout=5000;');
+            } catch (\Throwable $e) {}
+        }
+
+        // Ensure 'password' column exists in app_users (cached check to avoid per-request schema queries)
+        if (!Cache::has('app_users_password_col_checked')) {
+            try {
+                if (Schema::hasTable('app_users')) {
+                    if (!Schema::hasColumn('app_users', 'password')) {
+                        Schema::table('app_users', function (\Illuminate\Database\Schema\Blueprint $table) {
+                            $table->string('password', 255)->nullable()->after('password_hash');
+                        });
+                    }
+                    Cache::put('app_users_password_col_checked', true, 3600);
+                }
+            } catch (\Throwable $e) {}
+        }
 
         // 1. superadmin gate
         Gate::define('superadmin', function (User $user) {

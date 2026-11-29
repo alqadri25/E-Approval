@@ -148,13 +148,13 @@ class SuperAdminController extends Controller
         }
 
 
-        // Selaraskan otomatis dengan Google Spreadsheet (karyawan & users); jika ?sync=1 paksa tarik terbaru dan bersihkan sisa non-struktural
-        $forceSync = $request->boolean('sync') || User::count() === 0;
-        try {
-            \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet($forceSync);
-        } catch (\Throwable $e) {}
-
+        // Render instan dari SQLite/Cache (<10ms); sync blocking hanya jika ?sync=1 atau ?refresh=1, sisanya berjalan di background via /api/sync-mirror
+        $forceSync = $request->boolean('sync') || $request->boolean('refresh');
         if ($forceSync) {
+            try {
+                \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet(true);
+            } catch (\Throwable $e) {}
+
             $cleanup = \App\Services\AccountSyncService::cleanupPhantomLeadershipAccounts();
             if (!empty($cleanup['deleted_count']) && $cleanup['deleted_count'] > 0) {
                 foreach ($cleanup['deleted_nrps'] as $idx => $delNrp) {
@@ -1176,6 +1176,32 @@ class SuperAdminController extends Controller
         }
 
         return redirect()->back()->with('success', 'Pengaturan sistem, alur workflow, bobot kriteria, dan batas grade berhasil disimpan!');
+    }
+
+    /**
+     * Non-blocking background mirror check between local SQLite and Google Spreadsheet.
+     * Called silently after instant SPA render so deletions/emptied sheets sync without stalling navigation.
+     */
+    public function apiSyncMirror(Request $request)
+    {
+        /** @var User $currentUser */
+        $currentUser = \Illuminate\Support\Facades\Auth::user();
+        if (!$currentUser || (!$currentUser->isSuperadmin() && !$currentUser->isAdmin())) {
+            return response()->json(['ok' => false, 'changed' => false], 403);
+        }
+
+        try {
+            $res = \App\Services\GoogleSyncService::syncKaryawanAndUsersFromSpreadsheet($request->boolean('force'));
+            return response()->json([
+                'ok' => true,
+                'changed' => (bool)($res['changed'] ?? false),
+                'status' => $res['status'] ?? 'ok',
+                'karyawan_count' => $res['karyawan_count'] ?? null,
+                'users_count' => $res['users_count'] ?? null,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'changed' => false, 'error' => $e->getMessage()]);
+        }
     }
 }
 
