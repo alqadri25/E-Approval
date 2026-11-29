@@ -2053,8 +2053,8 @@ class KaryawanController extends Controller
                 ? ['karyawan', 'dokumen', 'users', 'tanda_tangan']
                 : ['users'];
 
-            // If fastcgi_finish_request exists (FrankenPHP / PHP-FPM), immediately return redirect response to browser
-            if (function_exists('fastcgi_finish_request')) {
+            // If fastcgi_finish_request exists on non-serverless (FrankenPHP / PHP-FPM), immediately return redirect response to browser
+            if (!\App\Services\GoogleSyncService::isServerless() && function_exists('fastcgi_finish_request')) {
                 session()->flash('success', $successMsg);
                 $resp = redirect()->route($targetRoute);
                 $resp->send();

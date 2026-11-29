@@ -1236,49 +1236,8 @@
         }
       });
 
-      // 3. Background Google Spreadsheet Mirror Check (Master Karyawan & Manajemen Akun only)
-      function checkSpreadsheetMirrorInBackground() {
-        try {
-          var p = window.location.pathname.toLowerCase();
-          var isMasterPage = p.includes('/admin/karyawan') || p.includes('/superadmin/karyawan') || p.includes('/admin/manajemen-akun') || p.includes('/superadmin/users');
-          if (!isMasterPage) return;
-
-          var now = Date.now();
-          if (window.__lastMirrorSyncTs && (now - window.__lastMirrorSyncTs) < 12000) return;
-          window.__lastMirrorSyncTs = now;
-
-          var csrfEl = document.querySelector('meta[name="csrf-token"]');
-          var csrf = csrfEl ? csrfEl.getAttribute('content') : '';
-          fetch('/api/sync-mirror', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-              'X-CSRF-TOKEN': csrf,
-              'Accept': 'application/json',
-              'X-Requested-With': 'XMLHttpRequest'
-            }
-          }).then(function(res) {
-            return res && res.ok ? res.json() : null;
-          }).then(function(data) {
-            if (data && data.changed) {
-              var activeTag = document.activeElement ? document.activeElement.tagName : '';
-              var hasModalOpen = !!document.querySelector('[x-show]:not([style*="display: none"]).fixed.inset-0');
-              if (!hasModalOpen && !['INPUT', 'SELECT', 'TEXTAREA'].includes(activeTag)) {
-                showBriefNavLoader('{{ Auth::user()?->isSuperadmin() ? "Menyinkronkan pembaruan Spreadsheet..." : "Memperbarui data..." }}');
-                window.location.reload();
-              }
-            }
-          }).catch(function() {});
-        } catch (err) {}
-      }
-
-      if (document.readyState === 'complete') {
-        setTimeout(checkSpreadsheetMirrorInBackground, 400);
-      } else {
-        window.addEventListener('load', function() {
-          setTimeout(checkSpreadsheetMirrorInBackground, 400);
-        });
-      }
+      // 3. Background mirror auto-reload disabled to prevent overwriting local/imported Master Karyawan & Akun data on refresh.
+      // Explicit sync can still be triggered via ?sync=1 when needed.
     })();
   </script>
 
