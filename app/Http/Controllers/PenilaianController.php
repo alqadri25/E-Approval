@@ -7044,6 +7044,8 @@ class PenilaianController extends Controller
                 $statusLabel = 'Siap Dinilai';
             } elseif ($statusRaw === 'menunggu_div_head') {
                 $statusLabel = 'Review Div Head';
+            } elseif ($statusRaw === 'menunggu_secretary' || ($statusRaw === 'menunggu_section_head' && $kodeForm === '07-006-SECRETARY')) {
+                $statusLabel = 'Menunggu Secretary';
             } elseif ($statusRaw === 'menunggu_section_head') {
                 $statusLabel = 'Menunggu Section Head';
             } elseif ($statusRaw === 'menunggu_foreman') {
@@ -7524,6 +7526,10 @@ class PenilaianController extends Controller
                 $canEvaluateDiv = true;
             } elseif ($statusRaw === 'menunggu_dept_head') {
                 $statusLabel = 'Proses Dept Head';
+                $isWaitingDiv = false;
+                $canEvaluateDiv = false;
+            } elseif ($statusRaw === 'menunggu_secretary' || ($statusRaw === 'menunggu_section_head' && ($isSecretaryEmp || ($kodeForm ?? '') === '07-006-SECRETARY'))) {
+                $statusLabel = 'Proses Secretary';
                 $isWaitingDiv = false;
                 $canEvaluateDiv = false;
             } elseif ($statusRaw === 'menunggu_section_head') {
