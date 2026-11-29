@@ -674,11 +674,7 @@
                                         @elseif(!empty($sub['is_waiting_foreman']) || $sub['status'] === 'menunggu_foreman')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">⏳ Menunggu Foreman</span>
                                         @else
-                                            @if($sub['foreman_evaluated'] || $sub['has_foreman_sign'])
-                                                <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">🔔 Perlu Dinilai Section Head (✓ Foreman Grade {{ $sub['foreman_grade'] ?? '✓' }})</span>
-                                            @else
-                                                <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">🔔 Perlu Dinilai Section Head</span>
-                                            @endif
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">🔔 Perlu Dinilai Section Head</span>
                                         @endif
                                     @elseif($user->isDivisionHead() || in_array($user->role, ['div_head', 'division_head']))
                                         @if($sub['status'] === 'selesai')
