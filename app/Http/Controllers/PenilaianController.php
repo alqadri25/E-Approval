@@ -6532,18 +6532,18 @@ class PenilaianController extends Controller
             }
         }
 
-        // Urutkan baris: yang sudah dinilai paling atas
+        // Urutkan baris: yang siap dinilai (aksi Nilai) paling atas, lalu yang sudah dinilai/selesai, lalu yang masih menunggu Foreman
         usort($rows, function ($a, $b) {
+            $aCanEval = !empty($a['can_evaluate']) && empty($a['is_waiting_foreman']);
+            $bCanEval = !empty($b['can_evaluate']) && empty($b['is_waiting_foreman']);
+
             $aDinilai = ($a['status'] ?? '') === 'Dinilai' || !empty($a['nilai_section']) || !empty($a['has_section_sign']) || in_array($a['status_raw'] ?? '', ['menunggu_dept_head', 'menunggu_div_head', 'selesai']);
             $bDinilai = ($b['status'] ?? '') === 'Dinilai' || !empty($b['nilai_section']) || !empty($b['has_section_sign']) || in_array($b['status_raw'] ?? '', ['menunggu_dept_head', 'menunggu_div_head', 'selesai']);
-            if ($aDinilai !== $bDinilai) {
-                return $aDinilai ? -1 : 1;
-            }
 
-            $aReady = (($a['status_raw'] ?? '') === 'menunggu_section_head' || ($a['nilai_foreman'] ?? '-') !== '-') ? 0 : 1;
-            $bReady = (($b['status_raw'] ?? '') === 'menunggu_section_head' || ($b['nilai_foreman'] ?? '-') !== '-') ? 0 : 1;
-            if ($aReady !== $bReady) {
-                return $aReady <=> $bReady;
+            $aRank = $aCanEval ? 0 : ($aDinilai ? 1 : 2);
+            $bRank = $bCanEval ? 0 : ($bDinilai ? 1 : 2);
+            if ($aRank !== $bRank) {
+                return $aRank <=> $bRank;
             }
 
             if (!empty($a['is_self']) !== !empty($b['is_self'])) {
