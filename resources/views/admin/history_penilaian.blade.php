@@ -18,8 +18,9 @@
 
         <!-- Tombol Aksi Header: Sinkronisasi & Kosongkan Log -->
         <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+            @if(request()->routeIs('superadmin.*'))
             <!-- Sinkronkan Spreadsheet -->
-            <form action="{{ request()->routeIs('superadmin.*') ? route('superadmin.historyPenilaian.sync') : route('admin.historyPenilaian.sync') }}" method="POST" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').classList.add('opacity-75');" class="m-0">
+            <form action="{{ route('superadmin.historyPenilaian.sync') }}" method="POST" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').classList.add('opacity-75');" class="m-0">
                 @csrf
                 <button type="submit" 
                         class="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-[#92302e] hover:bg-slate-100 text-xs font-bold rounded-none shadow-xs transition cursor-pointer">
@@ -29,6 +30,7 @@
                     <span>Sinkronkan Spreadsheet</span>
                 </button>
             </form>
+            @endif
 
             <!-- Kosongkan Seluruh Riwayat Log (Clear All Logs) -->
             <form action="{{ request()->routeIs('superadmin.*') ? route('superadmin.historyPenilaian.clearAll') : route('admin.historyPenilaian.clearAll') }}" 
@@ -350,7 +352,7 @@
                             <td class="py-2.5 px-3 border border-slate-300 text-center whitespace-nowrap">
                                 <form action="{{ request()->routeIs('superadmin.*') ? route('superadmin.historyPenilaian.destroy', $log->id) : route('admin.historyPenilaian.destroy', $log->id) }}"
                                       method="POST"
-                                      onsubmit="return confirm('Hapus catatan riwayat aktivitas ini? Data pada Google Spreadsheet juga akan ikut terhapus.');"
+                                      onsubmit="return confirm('{{ request()->routeIs('superadmin.*') ? 'Hapus catatan riwayat aktivitas ini? Data pada Google Spreadsheet juga akan ikut terhapus.' : 'Hapus catatan riwayat aktivitas ini?' }}');"
                                       class="inline-block m-0">
                                     @csrf
                                     @method('DELETE')
@@ -372,7 +374,9 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                                     </svg>
                                     <p class="text-xs font-bold text-slate-700">Belum ada riwayat aktivitas yang tercatat</p>
+                                    @if(request()->routeIs('superadmin.*'))
                                     <p class="text-[11px] text-slate-500">Gunakan tombol "Sinkronkan Spreadsheet" di bagian atas untuk memperbarui data langsung dari Google Spreadsheet.</p>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

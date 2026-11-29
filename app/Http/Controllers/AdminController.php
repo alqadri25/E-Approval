@@ -4415,11 +4415,16 @@ class AdminController extends Controller
         $totalLogs = DB::table('audit_log')->count();
         $logsHariIni = DB::table('audit_log')->whereDate('waktu', today())->count();
         $totalRevisi = DB::table('audit_log')->where('aksi', 'like', '%revisi%')->count();
-        $totalApproval = DB::table('audit_log')->where(function($q) {
-            $q->where('aksi', 'like', '%ttd%')
-              ->orWhere('aksi', 'like', '%approve%')
-              ->orWhere('aksi', 'like', '%selesai%');
-        })->count();
+        if ($request->routeIs('admin.*')) {
+            $totalApproval = DB::table('dokumen')->where('status', 'selesai')->count();
+        } else {
+            $totalApproval = DB::table('audit_log')->where(function($q) {
+                $q->where('aksi', 'like', '%tanda_tangan%')
+                  ->orWhere('aksi', 'like', '%ttd%')
+                  ->orWhere('aksi', 'like', '%approve%')
+                  ->orWhere('aksi', 'like', '%selesai%');
+            })->count();
+        }
 
         // Daftar aksi untuk filter dropdown
         $daftarAksi = DB::table('audit_log')
