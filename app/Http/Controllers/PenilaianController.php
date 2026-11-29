@@ -2660,8 +2660,12 @@ class PenilaianController extends Controller
                 if ($isGol4Up && $status === 'menunggu_section_head') {
                     continue;
                 }
-                // If employee has NO Foreman (and it's not a self-evaluation form 07-006), Foreman NEVER signs!
-                if (empty($karyawan['nrp_foreman']) && !$isGol4Up) {
+                // If employee has NO Foreman (and it's not a self-evaluation form 07-006 or Foreman self-evaluation 07-004), Foreman NEVER signs!
+                $isForemanSelfSigner = ($kodeForm === '07-004')
+                    || str_contains(strtoupper((string)($karyawan['jabatan'] ?? '')), 'FOREMAN')
+                    || str_contains(strtoupper((string)($karyawan['level_form'] ?? '')), 'FOREMAN')
+                    || (!empty($dokumen['nrp_foreman']) && strcasecmp(trim((string)$dokumen['nrp_foreman']), trim((string)($karyawan['nrp'] ?? ''))) === 0);
+                if (empty($karyawan['nrp_foreman']) && !$isGol4Up && !$isForemanSelfSigner) {
                     continue;
                 }
             }
@@ -3312,8 +3316,8 @@ class PenilaianController extends Controller
             // 1. Foreman rules
             if ($user->isForeman() && $isMyDept) {
                 if ($dokumen['nrp'] === $user->nrp) {
-                    // Evaluasi Mandiri Foreman
-                    if (in_array($status, ['menunggu_foreman', 'menunggu_section_head', 'draft', 'revisi']) && empty($ttdByLevel['foreman'])) {
+                    // Evaluasi Mandiri Foreman (KJ <= 5 / Form 07-004): terkunci & tanpa Draft/Kirim setelah dikirim
+                    if (in_array($status, ['menunggu_foreman', 'draft', 'revisi']) && empty($ttdByLevel['foreman'])) {
                         $canEditForeman = true;
                         $canSignForeman = true;
                     }
