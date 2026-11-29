@@ -150,7 +150,11 @@
             @php
                 $isSelfDoc = (strcasecmp($dokumen['nrp'] ?? '', Auth::user()?->nrp ?? '') === 0);
                 $isSecretaryDoc = in_array($dokumen['kode_form'] ?? '', ['07-006-DH', '07-006-SECRETARY'], true) && (
-                    str_contains(strtoupper($karyawan['seksi'] ?? ''), 'SECRETARY') || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'SECRETARY') || in_array($dokumen['nrp'] ?? '', ['268', '1237'])
+                    ($dokumen['kode_form'] ?? '') === '07-006-SECRETARY'
+                    || str_contains(strtoupper($karyawan['seksi'] ?? ''), 'SECRETARY')
+                    || str_contains(strtoupper($karyawan['nama_sect'] ?? ''), 'SECRETARY')
+                    || str_contains(strtoupper($karyawan['jabatan'] ?? ''), 'SECRETARY')
+                    || in_array($dokumen['nrp'] ?? '', ['268', '1237'])
                 );
                 $statusBadgeText = $statusBadgeText ?? \App\Http\Controllers\PenilaianController::resolveDocumentStatusBadge(
                     Auth::user(),
@@ -648,7 +652,7 @@
                 @elseif($waitingForLevel === 'section_head')
                     Form Penilaian Terkunci: {{ ($isGol4Up && !in_array($subFormVariant ?? '', ['karyawan_gol4', 'dept_and_div', 'div_head'])) ? 'Masih Menunggu Evaluasi Mandiri Karyawan' : 'Masih Menunggu Penilaian Section Head' }}
                 @elseif($waitingForLevel === 'dept_head')
-                    Form Penilaian Terkunci: Masih Menunggu Penilaian Department Head
+                    {{ !empty($isSecretaryDoc) ? 'Form Penilaian Terkunci: Masih Menunggu Penilaian Secretary' : 'Form Penilaian Terkunci: Masih Menunggu Penilaian Department Head' }}
                 @else
                     Form Penilaian Terkunci (Read-Only)
                 @endif
@@ -667,7 +671,11 @@
                         Dokumen penilaian ini sedang dalam tahap evaluasi oleh Section Head (<strong>{{ $karyawan['section_head_nama'] ?? 'Section Head' }}</strong>). Seluruh kolom penilaian, komentar, dan Indikator Evaluasi Potensi Karyawan saat ini terkunci (Read-Only) dan baru dapat diisi oleh Department Head setelah Section Head menandatangani penilaian.
                     @endif
                 @elseif($waitingForLevel === 'dept_head')
-                    Dokumen penilaian ini sedang dalam tahap review dan penilaian oleh Department Head. Seluruh kolom penilaian dan indikator terkunci (Read-Only) hingga giliran Division Head tiba.
+                    @if(!empty($isSecretaryDoc))
+                        Dokumen penilaian ini sedang dalam tahap review dan penilaian oleh Secretary. Seluruh kolom penilaian dan indikator terkunci (Read-Only) hingga giliran Division Head tiba.
+                    @else
+                        Dokumen penilaian ini sedang dalam tahap review dan penilaian oleh Department Head. Seluruh kolom penilaian dan indikator terkunci (Read-Only) hingga giliran Division Head tiba.
+                    @endif
                 @else
                     Dokumen ini sedang dibuka dalam mode tinjauan (Read-Only). Semua nilai dan catatan ditampilkan sesuai arsip.
                 @endif
