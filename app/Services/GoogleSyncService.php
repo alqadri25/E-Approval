@@ -1047,8 +1047,17 @@ class GoogleSyncService
                     ->filter(fn($n) => !isset($sheetNrpsLookup[strtolower(trim((string)$n))]))
                     ->values()->toArray();
 
-                // Safety guard: never wipe all local employees/appraisals if Spreadsheet returns empty/transient 0 rows
-                if (!empty($sheetNrpsLower) && !empty($nrpsToDelete)) {
+                // If Spreadsheet explicitly returned HTTP 200 status=success with 0 rows, mirror empty state
+                if (empty($sheetNrpsLower)) {
+                    DB::table('karyawan')->delete();
+                    $docIds = DB::table('dokumen')->pluck('id')->toArray();
+                    if (!empty($docIds)) {
+                        foreach (['nilai', 'indikator', 'tanda_tangan', 'signature', 'history_status'] as $childTbl) {
+                            if (Schema::hasTable($childTbl)) DB::table($childTbl)->whereIn('dokumen_id', $docIds)->delete();
+                        }
+                        DB::table('dokumen')->delete();
+                    }
+                } elseif (!empty($nrpsToDelete)) {
                     DB::table('karyawan')->whereIn('nrp', $nrpsToDelete)->delete();
                     $orphanDocIds = DB::table('dokumen')->whereIn('nrp', $nrpsToDelete)->pluck('id')->toArray();
                     if (!empty($orphanDocIds)) {
