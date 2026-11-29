@@ -497,6 +497,7 @@
                             <th class="py-2.5 px-3 border-b border-r border-slate-300 text-center w-24 whitespace-nowrap">NRP</th>
                             <th class="py-2.5 px-3 border-b border-r border-slate-300 min-w-[180px] whitespace-nowrap">NAMA LENGKAP</th>
                             <th class="py-2.5 px-3 border-b border-r border-slate-300 min-w-[150px] whitespace-nowrap">POSITION</th>
+                            <th class="py-2.5 px-3 border-b border-r border-slate-300 text-center w-28 whitespace-nowrap">DIVISION</th>
                             <th class="py-2.5 px-3 border-b border-r border-slate-300 text-center w-28 whitespace-nowrap">DEPARTMENT</th>
                             <th class="py-2.5 px-3 border-b border-r border-slate-300 text-center w-28 whitespace-nowrap">{{ $useBagianFilter ? 'BAGIAN' : 'SECTION' }}</th>
                             <th class="py-2.5 px-2.5 border-b border-r border-slate-300 text-center w-20 whitespace-nowrap">KJ</th>
@@ -515,7 +516,7 @@
                                 $seksiUpper = strtoupper(trim($sub['seksi'] ?? ''));
                                 $bagianVal = ($seksiUpper && $seksiUpper !== '-') ? $seksiUpper : 'FACTORY 1 SEC.';
                             }
-                            $searchTokens = strtolower(addslashes(trim($sub['nrp'] . ' ' . $sub['nama_lengkap'] . ' ' . $sub['jabatan'] . ' ' . ($sub['departemen'] ?? '') . ' ' . $sub['seksi'] . ' ' . $bagianVal . ' ' . ($sub['kj'] ?? ''))));
+                            $searchTokens = strtolower(addslashes(trim($sub['nrp'] . ' ' . $sub['nama_lengkap'] . ' ' . $sub['jabatan'] . ' ' . ($sub['division'] ?? '') . ' ' . ($sub['departemen'] ?? '') . ' ' . $sub['seksi'] . ' ' . $bagianVal . ' ' . ($sub['kj'] ?? ''))));
                             $rowKj = addslashes(trim((string)($sub['kj'] ?? '')));
                             $rowJab = addslashes(trim((string)($sub['jabatan'] ?? '')));
                             $rowSec = addslashes(trim((string)($sub['seksi'] ?? '')));
@@ -547,6 +548,10 @@
 
                             <td class="py-2.5 px-3 border-b border-r border-slate-200 font-semibold text-slate-800 whitespace-nowrap">
                                 {{ $sub['jabatan'] }}
+                            </td>
+
+                            <td class="py-2.5 px-3 border-b border-r border-slate-200 text-center font-bold text-slate-700 whitespace-nowrap">
+                                {{ $sub['division'] ?? '-' }}
                             </td>
 
                             <td class="py-2.5 px-3 border-b border-r border-slate-200 text-center font-bold text-slate-700 whitespace-nowrap">

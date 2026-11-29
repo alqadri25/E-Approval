@@ -245,6 +245,11 @@
                         <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center w-24">NRP</th>
                         <th class="py-3 px-4 border-t border-b border-r border-slate-300">NAMA LENGKAP</th>
                         <th class="py-3 px-3 border-t border-b border-r border-slate-300">POSITION</th>
+                        @if($user->isSecretary())
+                        <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center">DIVISION</th>
+                        <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center">DEPARTMENT</th>
+                        <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center">SECTION</th>
+                        @endif
                         <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center">KJ</th>
                         <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center">GOLONGAN</th>
                         <th class="py-3 px-3 border-t border-b border-r border-slate-300 text-center">{{ $user->isSecretary() ? 'FORMULIR' : 'FORM' }}</th>
@@ -311,6 +316,25 @@
                         <td class="py-2.5 px-3 border-b border-r border-slate-200 text-slate-800 font-semibold text-xs">
                             {{ $row['jabatan'] }}
                         </td>
+
+                        @if($user->isSecretary())
+                        <!-- 4b. Division -->
+                        <td class="py-2.5 px-3 border-b border-r border-slate-200 text-center font-bold text-slate-700 text-xs">
+                            {{ $row['division'] ?? '-' }}
+                        </td>
+
+                        <!-- 4c. Department -->
+                        <td class="py-2.5 px-3 border-b border-r border-slate-200 text-center font-bold text-slate-700 text-xs">
+                            {{ $row['departemen'] ?? '-' }}
+                        </td>
+
+                        <!-- 4d. Section -->
+                        <td class="py-2.5 px-3 border-b border-r border-slate-200 text-center text-xs">
+                            <span class="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
+                                {{ $row['seksi'] ?? '-' }}
+                            </span>
+                        </td>
+                        @endif
 
                         <!-- 5. KJ -->
                         <td class="py-2.5 px-3 border-b border-r border-slate-200 text-center font-mono font-bold text-slate-800">

@@ -1104,7 +1104,7 @@
                     <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ $karyawan['departemen'] }}</span>
                 </td>
                 <td rowspan="2" class="px-1 py-1 border-r-2 border-b-2 border-slate-900 align-middle bg-white text-center">
-                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">MANUFACTURING</span>
+                    <span class="font-bold text-slate-900 uppercase block text-xs leading-tight truncate">{{ (!empty($karyawan['division']) && $karyawan['division'] !== '-') ? $karyawan['division'] : ($karyawan['divisi'] ?? 'MANUFACTURING') }}</span>
                 </td>
                 @elseif($subFormVariant === 'dept_and_div')
                 <td rowspan="2" class="px-1 py-1 border-r border-b-2 border-slate-900 align-middle bg-white text-center">
