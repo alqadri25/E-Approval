@@ -646,7 +646,7 @@
                                         @if($sub['status'] === 'selesai')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Selesai Dept Head</span>
                                         @elseif($sub['status'] === 'menunggu_div_head' || $sub['has_dept_head_sign'])
-                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Menunggu Approval Div Head</span>
+                                            <span class="px-2 py-0.5 font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-none inline-flex items-center whitespace-nowrap">✓ Terkirim ke Div Head</span>
                                         @elseif($sub['status'] === 'menunggu_dept_head')
                                             <span class="px-2 py-0.5 font-bold text-[10px] bg-amber-50 text-amber-900 border border-amber-300 rounded-none inline-flex items-center whitespace-nowrap">🔔 Perlu Dinilai Dept Head</span>
                                         @elseif($sub['status'] === 'revisi')
