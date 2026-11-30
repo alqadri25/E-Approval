@@ -9168,8 +9168,18 @@ class PenilaianController extends Controller
         $nilaiByDoc = [];
         foreach ($allNilai as $n) {
             $docId = $n['dokumen_id'];
-            $lvl = $n['level'] ?? 'foreman';
-            $nilaiByDoc[$docId][$lvl][$n['aspek_kode']] = (float)$n['skor'];
+            $rawLvl = strtolower(trim((string)($n['level'] ?? 'foreman')));
+            $lvl = match ($rawLvl) {
+                'ketua' => 'foreman',
+                'section', 'sechead', 'sect_head' => 'section_head',
+                'department_head' => 'dept_head',
+                'division_head' => 'div_head',
+                default => $rawLvl !== '' ? $rawLvl : 'foreman',
+            };
+            $aspekKode = trim((string)($n['aspek_kode'] ?? ''));
+            if ($docId && $aspekKode !== '') {
+                $nilaiByDoc[$docId][$lvl][$aspekKode] = (float)$n['skor'];
+            }
         }
 
         $allTtd = $this->repository->all('tanda_tangan');
@@ -9549,14 +9559,30 @@ class PenilaianController extends Controller
             'selesai' => 0,
         ];
 
+        $pickScores = function ($dId, array $levels) use ($nilaiByDoc): array {
+            if (!$dId || empty($nilaiByDoc[$dId])) {
+                return [];
+            }
+            foreach ($levels as $lvl) {
+                $candidate = $nilaiByDoc[$dId][$lvl] ?? [];
+                if (!empty($candidate) && array_sum($candidate) > 0) {
+                    return $candidate;
+                }
+            }
+            return [];
+        };
+
         foreach ($filteredKaryawan as $k) {
             $nrp = $k['nrp'];
             $doc = $docsByNrp[$nrp] ?? null;
             $docId = $doc['id'] ?? null;
-            $kodeForm = self::determineKodeForm($k);
+            $docKodeForm = trim((string)($doc['kode_form'] ?? ''));
+            $kodeForm = in_array($docKodeForm, ['07-001', '07-002', '07-003', '07-004', '07-006-KARYAWAN', '07-006-SH', '07-006-DH', '07-006-DIV', '07-006-SECRETARY', '07-006-DIRECT'], true)
+                ? $docKodeForm
+                : self::determineKodeForm($k);
             $status = $doc['status'] ?? 'belum_ada';
 
-            $hasManMgt = in_array($kodeForm, ['07-003', '07-004', '07-006-SH', '07-006-DH', '07-006-DIV', '07-006-SECRETARY', '07-006-DIRECT']);
+            $hasManMgt = in_array($kodeForm, ['07-003', '07-004'], true) || self::isForm07006($kodeForm);
 
             if ($user->isForeman()) {
                 // When logged in as Foreman: ALWAYS pull the Foreman's evaluation data and scores!
@@ -9633,9 +9659,9 @@ class PenilaianController extends Controller
                 $scores = [];
                 if ($docId && isset($nilaiByDoc[$docId])) {
                     if ($isGol4UpForm || $isSelfDoc) {
-                        $scores = $nilaiByDoc[$docId]['section_head'] ?? $nilaiByDoc[$docId]['foreman'] ?? [];
+                        $scores = $pickScores($docId, ['section_head', 'foreman', 'dept_head', 'div_head']);
                     } else {
-                        $scores = $nilaiByDoc[$docId]['section_head'] ?? [];
+                        $scores = $pickScores($docId, ['section_head', 'foreman', 'dept_head', 'div_head']);
                     }
                 }
                 $calc = $this->calcService->calculate($kodeForm, $scores);
@@ -9697,19 +9723,22 @@ class PenilaianController extends Controller
                 $scores = [];
                 if ($docId && isset($nilaiByDoc[$docId])) {
                     if ($filterAtasan === 'foreman') {
-                        $scores = (!empty($k['nrp_foreman']) && !$isGol4UpForm) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : [];
+                        $scores = (!empty($k['nrp_foreman']) && !$isGol4UpForm) ? $pickScores($docId, ['foreman']) : [];
                     } else {
-                        $isDivUserTmp = $user->isDivisionHead() || in_array(strtolower($user->role ?? ''), ['div_head', 'division_head']);
+                        $roleTmp = strtolower($user->role ?? '');
+                        $isDivUserTmp = $user->isDivisionHead() || in_array($roleTmp, ['div_head', 'division_head'], true);
+                        $isDeptUserTmp = $user->isDepartmentHead() || in_array($roleTmp, ['dept_head', 'department_head'], true);
+                        $isSecHeadTmp = $user->isSectionHead() || in_array($roleTmp, ['section_head', 'section', 'sechead'], true);
                         $isDirectDivTmp = self::isDirectDivSubordinate($k, $doc) || ($kodeForm === '07-006-DIRECT');
-                        if ($isDivUserTmp || $isDirectDivTmp) {
-                            $scores = $nilaiByDoc[$docId]['div_head']
-                                ?? $nilaiByDoc[$docId]['dept_head']
-                                ?? $nilaiByDoc[$docId]['section_head']
-                                ?? (($isGol4UpForm || !empty($k['nrp_foreman'])) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : []);
+
+                        if ($isSecHeadTmp) {
+                            $scores = $pickScores($docId, ['section_head', 'foreman', 'dept_head', 'div_head']);
+                        } elseif ($isDeptUserTmp && !$isDirectDivTmp) {
+                            $scores = $pickScores($docId, ['dept_head', 'div_head', 'section_head', 'foreman']);
+                        } elseif ($isDivUserTmp || $isDirectDivTmp || $user->isAdmin() || $user->isSuperadmin() || $user->isHr() || $user->isSecretary()) {
+                            $scores = $pickScores($docId, ['div_head', 'dept_head', 'section_head', 'foreman']);
                         } else {
-                            $scores = $nilaiByDoc[$docId]['dept_head']
-                                ?? $nilaiByDoc[$docId]['section_head']
-                                ?? (($isGol4UpForm || !empty($k['nrp_foreman'])) ? ($nilaiByDoc[$docId]['foreman'] ?? []) : []);
+                            $scores = $pickScores($docId, ['div_head', 'dept_head', 'section_head', 'foreman']);
                         }
                     }
                 }
@@ -9792,13 +9821,18 @@ class PenilaianController extends Controller
                         ?? ($calc['grand_total'] > 0 ? $this->calcService->scoreToGrade($calc['grand_total']) : ($doc['grade_original'] ?? '-'));
                 }
 
-                // Populate numeric values when actual scores exist and document has been evaluated
-                $hasActualValues = (($calc['grand_total'] ?? 0) > 0 || ($doc['total_nilai'] ?? 0) > 0);
-                $totalNilaiVal = ($isDinilai && $hasActualValues) ? (float)($doc['total_nilai'] ?? $calc['grand_total']) : null;
-                $hasilKerjaVal = ($isDinilai && ($calc['grand_total'] ?? 0) > 0) ? ($calc['groups']['hasil_kerja']['weighted_score'] ?? 0.00) : null;
-                $prosesKerjaVal = ($isDinilai && ($calc['grand_total'] ?? 0) > 0) ? ($calc['groups']['proses_kerja']['weighted_score'] ?? 0.00) : null;
-                $sikapKerjaVal = ($isDinilai && ($calc['grand_total'] ?? 0) > 0) ? ($calc['groups']['sikap_kerja']['weighted_score'] ?? 0.00) : null;
-                $manMgtVal = ($isDinilai && $hasManMgt && ($calc['grand_total'] ?? 0) > 0) ? ($calc['groups']['man_management']['weighted_score'] ?? 0.00) : null;
+                // Populate numeric values whenever actual scores exist in DB/calc (so all roles see real aspect scores)
+                $calcGrand = (float)($calc['grand_total'] ?? 0);
+                $storedTotal = (float)($doc['total_nilai'] ?? 0);
+                $hasCalcValues = $calcGrand > 0;
+                $hasActualValues = $hasCalcValues || ($isDinilai && $storedTotal > 0);
+                $totalNilaiVal = $hasActualValues
+                    ? ($hasCalcValues ? $calcGrand : $storedTotal)
+                    : null;
+                $hasilKerjaVal = $hasCalcValues ? ($calc['groups']['hasil_kerja']['weighted_score'] ?? 0.00) : null;
+                $prosesKerjaVal = $hasCalcValues ? ($calc['groups']['proses_kerja']['weighted_score'] ?? 0.00) : null;
+                $sikapKerjaVal = $hasCalcValues ? ($calc['groups']['sikap_kerja']['weighted_score'] ?? 0.00) : null;
+                $manMgtVal = ($hasManMgt && $hasCalcValues) ? ($calc['groups']['man_management']['weighted_score'] ?? 0.00) : null;
             }
 
             if ($filterGrade && strtoupper($filterGrade) !== 'SEMUA') {
