@@ -9109,7 +9109,12 @@ class PenilaianController extends Controller
     {
         $allKaryawan = $this->repository->all('karyawan');
 
-        $allDocs = $this->repository->all('dokumen');
+        $allDocs = Schema::hasTable('dokumen')
+            ? DB::table('dokumen')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('dokumen');
+        if (empty($allDocs)) {
+            $allDocs = $this->repository->all('dokumen');
+        }
         $docsByNrp = [];
         foreach ($allDocs as $d) {
             $docsByNrp[(string)$d['nrp']] = $d;
@@ -9163,7 +9168,12 @@ class PenilaianController extends Controller
             $this->repository->clearCache('dokumen');
         }
 
-        $allNilai = $this->repository->all('nilai');
+        $allNilai = Schema::hasTable('nilai')
+            ? DB::table('nilai')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('nilai');
+        if (empty($allNilai)) {
+            $allNilai = $this->repository->all('nilai');
+        }
 
         $nilaiByDoc = [];
         foreach ($allNilai as $n) {
@@ -9182,7 +9192,12 @@ class PenilaianController extends Controller
             }
         }
 
-        $allTtd = $this->repository->all('tanda_tangan');
+        $allTtd = Schema::hasTable('tanda_tangan')
+            ? DB::table('tanda_tangan')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('tanda_tangan');
+        if (empty($allTtd)) {
+            $allTtd = $this->repository->all('tanda_tangan');
+        }
         $ttdByDoc = [];
         foreach ($allTtd as $t) {
             $docId = $t['dokumen_id'] ?? null;
@@ -9586,7 +9601,7 @@ class PenilaianController extends Controller
 
             if ($user->isForeman()) {
                 // When logged in as Foreman: ALWAYS pull the Foreman's evaluation data and scores!
-                $scores = ($docId && isset($nilaiByDoc[$docId]['foreman'])) ? $nilaiByDoc[$docId]['foreman'] : [];
+                $scores = $pickScores($docId, ['foreman']);
                 $calc = $this->calcService->calculate($kodeForm, $scores);
 
                 // Jika dokumen yang membutuhkan tahap Foreman masih berstatus menunggu_section_head
@@ -9936,7 +9951,7 @@ class PenilaianController extends Controller
             if ($isSecretaryEmp || $isDirectDivEmp) {
                 $pkSection = '-';
             } elseif ($isGol4UpForm) {
-                $shScores = ($docId && isset($nilaiByDoc[$docId]['section_head'])) ? $nilaiByDoc[$docId]['section_head'] : (($docId && isset($nilaiByDoc[$docId]['foreman'])) ? $nilaiByDoc[$docId]['foreman'] : []);
+                $shScores = $pickScores($docId, ['section_head', 'foreman']);
                 if (!empty($shScores) && !in_array($status, ['draft', 'belum_ada', 'menunggu_foreman', 'menunggu_section_head'])) {
                     $calcSH = $this->calcService->calculate($kodeForm, $shScores);
                     $pkSection = ($calcSH['grand_total'] > 0) ? $this->calcService->scoreToGrade($calcSH['grand_total']) : '-';
@@ -9961,7 +9976,7 @@ class PenilaianController extends Controller
             if ($isSecretaryEmp || $isDirectDivEmp) {
                 $pkDept = '-';
             } elseif (in_array($status, ['menunggu_div_head', 'selesai'])) {
-                $dhScores = ($docId && isset($nilaiByDoc[$docId]['dept_head'])) ? $nilaiByDoc[$docId]['dept_head'] : [];
+                $dhScores = $pickScores($docId, $kodeForm === '07-006-DH' ? ['dept_head', 'foreman'] : ['dept_head']);
                 if (!empty($dhScores)) {
                     $calcDH = $this->calcService->calculate($kodeForm, $dhScores);
                     $calcDeptGrade = ($calcDH['grand_total'] > 0) ? $this->calcService->scoreToGrade($calcDH['grand_total']) : null;
@@ -9974,7 +9989,7 @@ class PenilaianController extends Controller
             // 4. NILAI PK DIV (Division Head)
             $pkDiv = '-';
             if ($status === 'selesai') {
-                $divScores = ($docId && isset($nilaiByDoc[$docId]['div_head'])) ? $nilaiByDoc[$docId]['div_head'] : [];
+                $divScores = $pickScores($docId, ['div_head', 'dept_head']);
                 if (!empty($divScores)) {
                     $calcDiv = $this->calcService->calculate($kodeForm, $divScores);
                     $calcDivGrade = ($calcDiv['grand_total'] > 0) ? $this->calcService->scoreToGrade($calcDiv['grand_total']) : null;
