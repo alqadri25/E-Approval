@@ -166,7 +166,7 @@ class SheetRepository implements SheetRepositoryInterface
                     }
 
                     foreach ($tableVariants as $sheetTable) {
-                        $response = \Illuminate\Support\Facades\Http::timeout(3)->withoutVerifying()->get($appscriptUrl, [
+                        $response = \Illuminate\Support\Facades\Http::timeout(8)->withoutVerifying()->get($appscriptUrl, [
                             'action' => 'get_table',
                             'table' => $sheetTable,
                         ]);

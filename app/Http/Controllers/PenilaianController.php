@@ -9115,9 +9115,88 @@ class PenilaianController extends Controller
         if (empty($allDocs)) {
             $allDocs = $this->repository->all('dokumen');
         }
+        $allNilai = Schema::hasTable('nilai')
+            ? DB::table('nilai')->get()->map(fn($r) => (array)$r)->toArray()
+            : $this->repository->all('nilai');
+        if (empty($allNilai)) {
+            $allNilai = $this->repository->all('nilai');
+        }
+
+        $nilaiByDoc = [];
+        foreach ($allNilai as $n) {
+            $nDocId = (int)($n['dokumen_id'] ?? 0);
+            $rawLvl = strtolower(trim((string)($n['level'] ?? 'foreman')));
+            $lvl = match ($rawLvl) {
+                'ketua' => 'foreman',
+                'section', 'sechead', 'sect_head' => 'section_head',
+                'department_head' => 'dept_head',
+                'division_head' => 'div_head',
+                default => $rawLvl !== '' ? $rawLvl : 'foreman',
+            };
+            $aspekKode = trim((string)($n['aspek_kode'] ?? ''));
+            if ($nDocId > 0 && $aspekKode !== '') {
+                $nilaiByDoc[$nDocId][$lvl][$aspekKode] = (float)$n['skor'];
+            }
+        }
+
+        // Auto-sync operational tables from Google Sheets if any scored document is missing its 'nilai' rows (e.g. serverless cold start)
+        $hasMissingNilaiForScoredDoc = false;
+        foreach ($allDocs as $d) {
+            $dIdTmp = (int)($d['id'] ?? 0);
+            $hasScoreFlag = !empty($d['total_nilai']) && (float)$d['total_nilai'] > 0;
+            if ($dIdTmp > 0 && $hasScoreFlag && empty($nilaiByDoc[$dIdTmp])) {
+                $hasMissingNilaiForScoredDoc = true;
+                break;
+            }
+        }
+        if ($hasMissingNilaiForScoredDoc && !app()->runningInConsole()) {
+            try {
+                $syncRes = \App\Services\GoogleSyncService::syncOperationalTablesFromGoogle(false);
+                if (($syncRes['status'] ?? '') === 'success') {
+                    if (Schema::hasTable('dokumen')) {
+                        $freshDocs = DB::table('dokumen')->get()->map(fn($r) => (array)$r)->toArray();
+                        if (!empty($freshDocs)) $allDocs = $freshDocs;
+                    }
+                    if (Schema::hasTable('nilai')) {
+                        $freshNilai = DB::table('nilai')->get()->map(fn($r) => (array)$r)->toArray();
+                        if (!empty($freshNilai)) {
+                            $nilaiByDoc = [];
+                            foreach ($freshNilai as $n) {
+                                $nDocId = (int)($n['dokumen_id'] ?? 0);
+                                $rawLvl = strtolower(trim((string)($n['level'] ?? 'foreman')));
+                                $lvl = match ($rawLvl) {
+                                    'ketua' => 'foreman',
+                                    'section', 'sechead', 'sect_head' => 'section_head',
+                                    'department_head' => 'dept_head',
+                                    'division_head' => 'div_head',
+                                    default => $rawLvl !== '' ? $rawLvl : 'foreman',
+                                };
+                                $aspekKode = trim((string)($n['aspek_kode'] ?? ''));
+                                if ($nDocId > 0 && $aspekKode !== '') {
+                                    $nilaiByDoc[$nDocId][$lvl][$aspekKode] = (float)$n['skor'];
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {}
+        }
+
         $docsByNrp = [];
         foreach ($allDocs as $d) {
-            $docsByNrp[(string)$d['nrp']] = $d;
+            $dNrp = trim((string)($d['nrp'] ?? ''));
+            if ($dNrp === '') continue;
+            $dId = (int)($d['id'] ?? 0);
+            if (!isset($docsByNrp[$dNrp])) {
+                $docsByNrp[$dNrp] = $d;
+            } else {
+                $existingId = (int)($docsByNrp[$dNrp]['id'] ?? 0);
+                $existingHasNilai = !empty($nilaiByDoc[$existingId]);
+                $newHasNilai = !empty($nilaiByDoc[$dId]);
+                if ((!$existingHasNilai && $newHasNilai) || ($existingHasNilai === $newHasNilai && $dId > $existingId)) {
+                    $docsByNrp[$dNrp] = $d;
+                }
+            }
         }
 
         // 2. Pastikan SEMUA karyawan memiliki dokumen (dokumen awal), agar kolom Aksi selalu memiliki doc_id untuk View & PDF
@@ -9168,29 +9247,7 @@ class PenilaianController extends Controller
             $this->repository->clearCache('dokumen');
         }
 
-        $allNilai = Schema::hasTable('nilai')
-            ? DB::table('nilai')->get()->map(fn($r) => (array)$r)->toArray()
-            : $this->repository->all('nilai');
-        if (empty($allNilai)) {
-            $allNilai = $this->repository->all('nilai');
-        }
 
-        $nilaiByDoc = [];
-        foreach ($allNilai as $n) {
-            $docId = $n['dokumen_id'];
-            $rawLvl = strtolower(trim((string)($n['level'] ?? 'foreman')));
-            $lvl = match ($rawLvl) {
-                'ketua' => 'foreman',
-                'section', 'sechead', 'sect_head' => 'section_head',
-                'department_head' => 'dept_head',
-                'division_head' => 'div_head',
-                default => $rawLvl !== '' ? $rawLvl : 'foreman',
-            };
-            $aspekKode = trim((string)($n['aspek_kode'] ?? ''));
-            if ($docId && $aspekKode !== '') {
-                $nilaiByDoc[$docId][$lvl][$aspekKode] = (float)$n['skor'];
-            }
-        }
 
         $allTtd = Schema::hasTable('tanda_tangan')
             ? DB::table('tanda_tangan')->get()->map(fn($r) => (array)$r)->toArray()

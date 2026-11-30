@@ -397,6 +397,42 @@ class GoogleSyncService
                                 }
                             });
 
+                            // Also sync nilai, indikator, and tanda_tangan if returned by pull_all
+                            if (!empty($data['nilai']) && is_array($data['nilai']) && Schema::hasTable('nilai')) {
+                                DB::transaction(function () use ($data) {
+                                    foreach ($data['nilai'] as $n) {
+                                        $docId = (int)($n['dokumen_id'] ?? 0);
+                                        $lvl = trim((string)($n['level'] ?? ''));
+                                        $aspek = trim((string)($n['aspek_kode'] ?? ''));
+                                        if (!$docId || $lvl === '' || $aspek === '') continue;
+                                        DB::table('nilai')->updateOrInsert(
+                                            ['dokumen_id' => $docId, 'level' => $lvl, 'aspek_kode' => $aspek],
+                                            ['skor' => (float)($n['skor'] ?? 0), 'catatan' => $n['catatan'] ?? '', 'created_at' => $n['created_at'] ?? now()->toDateTimeString(), 'updated_at' => $n['updated_at'] ?? now()->toDateTimeString()]
+                                        );
+                                    }
+                                });
+                            }
+                            if (!empty($data['indikator']) && is_array($data['indikator']) && Schema::hasTable('indikator')) {
+                                $indCols = Schema::getColumnListing('indikator');
+                                $indColSet = array_flip($indCols);
+                                DB::transaction(function () use ($data, $indColSet) {
+                                    foreach ($data['indikator'] as $ind) {
+                                        $docId = (int)($ind['dokumen_id'] ?? 0);
+                                        if (!$docId) continue;
+                                        $cleanInd = [];
+                                        foreach ($ind as $col => $val) {
+                                            $cLower = strtolower(trim((string)$col));
+                                            if (isset($indColSet[$cLower])) {
+                                                $cleanInd[$cLower] = $val;
+                                            }
+                                        }
+                                        $cleanInd['dokumen_id'] = $docId;
+                                        $cleanInd['updated_at'] = $ind['updated_at'] ?? now()->toDateTimeString();
+                                        DB::table('indikator')->updateOrInsert(['dokumen_id' => $docId], $cleanInd);
+                                    }
+                                });
+                            }
+
                             // Tertibkan status dokumen yang belum pernah dinilai agar tidak salah loncat ke menunggu_dept_head
                             try {
                                 \App\Services\DatabaseSyncService::healUnsignedDocumentStatuses();
@@ -1669,11 +1705,18 @@ class GoogleSyncService
 
         $nilaiByDoc = [];
         foreach ($allNilai as $n) {
-            $docId = $n->dokumen_id ?? null;
-            $lvl = $n->level ?? 'foreman';
-            $aspek = $n->aspek_kode ?? '';
+            $docId = (int)($n->dokumen_id ?? 0);
+            $rawLvl = strtolower(trim((string)($n->level ?? 'foreman')));
+            $lvl = match ($rawLvl) {
+                'ketua' => 'foreman',
+                'section', 'sechead', 'sect_head' => 'section_head',
+                'department_head' => 'dept_head',
+                'division_head' => 'div_head',
+                default => $rawLvl !== '' ? $rawLvl : 'foreman',
+            };
+            $aspek = trim((string)($n->aspek_kode ?? ''));
             $skor = (float)($n->skor ?? 0);
-            if ($docId && $aspek) {
+            if ($docId > 0 && $aspek !== '') {
                 $nilaiByDoc[$docId][$lvl][$aspek] = $skor;
             }
         }
@@ -1687,16 +1730,22 @@ class GoogleSyncService
             $status = $doc->status ?? 'belum_ada';
 
             // Ambil skor penilaian dari evaluator tertinggi yang sudah menilai
-            $scoresForeman = ($docId && isset($nilaiByDoc[$docId]['foreman'])) ? $nilaiByDoc[$docId]['foreman'] : [];
-            $scoresSect = ($docId && isset($nilaiByDoc[$docId]['section_head'])) ? $nilaiByDoc[$docId]['section_head'] : [];
-            $scoresDept = ($docId && isset($nilaiByDoc[$docId]['dept_head'])) ? $nilaiByDoc[$docId]['dept_head'] : [];
+            $scoresForeman = ($docId && !empty($nilaiByDoc[(int)$docId]['foreman'])) ? $nilaiByDoc[(int)$docId]['foreman'] : [];
+            $scoresSect = ($docId && !empty($nilaiByDoc[(int)$docId]['section_head'])) ? $nilaiByDoc[(int)$docId]['section_head'] : [];
+            $scoresDept = ($docId && !empty($nilaiByDoc[(int)$docId]['dept_head'])) ? $nilaiByDoc[(int)$docId]['dept_head'] : [];
+            $scoresDiv = ($docId && !empty($nilaiByDoc[(int)$docId]['div_head'])) ? $nilaiByDoc[(int)$docId]['div_head'] : [];
 
             $calcForeman = !empty($scoresForeman) ? $calcService->calculate($kodeForm, $scoresForeman) : null;
             $calcSect = !empty($scoresSect) ? $calcService->calculate($kodeForm, $scoresSect) : null;
             $calcDept = !empty($scoresDept) ? $calcService->calculate($kodeForm, $scoresDept) : null;
+            $calcDiv = !empty($scoresDiv) ? $calcService->calculate($kodeForm, $scoresDiv) : null;
 
             // Highest available calculation
-            $activeCalc = $calcDept ?: ($calcSect ?: $calcForeman);
+            $activeCalc = ($calcDiv && ($calcDiv['grand_total'] ?? 0) > 0)
+                ? $calcDiv
+                : (($calcDept && ($calcDept['grand_total'] ?? 0) > 0)
+                    ? $calcDept
+                    : (($calcSect && ($calcSect['grand_total'] ?? 0) > 0) ? $calcSect : $calcForeman));
             $hasScore = ($activeCalc && ($activeCalc['grand_total'] ?? 0) > 0)
                 || (!empty($doc->total_nilai) && (float)$doc->total_nilai > 0)
                 || !empty($doc->docking_final)
