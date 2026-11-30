@@ -4581,12 +4581,10 @@ class PenilaianController extends Controller
      */
     protected function extractIndikatorPayload(Request $request): array
     {
-        $pilihanPotensi = $request->input('pilihan_potensi');
-        if ($pilihanPotensi !== null && $pilihanPotensi !== '') {
-            $pilihanPotensi = (int)$pilihanPotensi;
-        } else {
-            $pilihanPotensi = 1;
-        }
+        $rawPilihan = $request->input('pilihan_potensi');
+        $pilihanPotensi = ($rawPilihan !== null && $rawPilihan !== '' && $rawPilihan !== 'null' && in_array((int)$rawPilihan, [1, 2, 3, 4], true))
+            ? (int)$rawPilihan
+            : null;
 
         // Match reason according to the selected option
         $catatanPotensi = match($pilihanPotensi) {
@@ -5590,7 +5588,7 @@ class PenilaianController extends Controller
     public static function enrichIndikatorComments(?array $indikator, array $dokumen, array $karyawan, ?User $currentUser = null): array
     {
         $indikator = $indikator ?: [
-            'pilihan_potensi' => 1,
+            'pilihan_potensi' => null,
             'catatan_potensi' => '',
             'kelebihan' => '',
             'kekurangan' => '',
@@ -5804,7 +5802,7 @@ class PenilaianController extends Controller
         }
 
         $fields = [
-            'pilihan_potensi' => array_key_exists('pilihan_potensi', $data) ? $data['pilihan_potensi'] : ($existing->pilihan_potensi ?? 1),
+            'pilihan_potensi' => array_key_exists('pilihan_potensi', $data) ? $data['pilihan_potensi'] : ($existing->pilihan_potensi ?? null),
             'catatan_potensi' => $rawCatatan !== '' ? $rawCatatan : ($existing->catatan_potensi ?? ''),
             'kelebihan' => $rawKelebihan !== '' ? $rawKelebihan : ($existing->kelebihan ?? ''),
             'kekurangan' => $rawKekurangan !== '' ? $rawKekurangan : ($existing->kekurangan ?? ''),

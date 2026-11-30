@@ -2276,6 +2276,8 @@
                             </span>
                             @if($canEditIndikator)
                             <button type="button" 
+                                    x-show="hasIndikatorChanges || isSavingIndikator"
+                                    x-cloak
                                     @click="manualSaveIndikator()" 
                                     :disabled="isSavingIndikator"
                                     title="Klik untuk menyimpan indikator potensi karyawan sekarang"
@@ -2310,20 +2312,20 @@
 
                         <!-- 4 Options (Custom Square Checkboxes Sesuai Excel) -->
                         <div class="p-3 space-y-3.5">
+                            <input type="hidden" name="pilihan_potensi" :value="pilihanPotensi ?? ''">
                             
                             <!-- Option 1 -->
                             <label class="flex items-start gap-2 cursor-pointer group">
-                                <input type="radio" 
+                                <input type="checkbox" 
                                        id="potensi_1" 
-                                       name="pilihan_potensi" 
                                        value="1" 
-                                       x-model="pilihanPotensi"
-                                       @change="saveIndikatorToServer(false)"
-                                       {{ ($indikator['pilihan_potensi'] ?? 1) == 1 ? 'checked' : '' }}
+                                       :checked="Number(pilihanPotensi) === 1"
+                                       @change="togglePotensi(1)"
                                        {{ !$canEditIndikator ? 'disabled' : '' }}
-                                       class="sr-only peer">
-                                <span class="w-3.5 h-3.5 border border-slate-900 bg-white flex items-center justify-center font-bold text-[10px] text-slate-900 flex-shrink-0 mt-0.5 peer-checked:bg-slate-900 peer-checked:text-white transition-colors">
-                                    <span x-show="pilihanPotensi == 1" class="font-black text-[11px]">✓</span>
+                                       class="sr-only">
+                                <span :class="Number(pilihanPotensi) === 1 ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'"
+                                      class="w-3.5 h-3.5 border border-slate-900 flex items-center justify-center font-bold text-[10px] flex-shrink-0 mt-0.5 transition-colors">
+                                    <span x-show="Number(pilihanPotensi) === 1" x-cloak class="font-black text-[11px]">✓</span>
                                 </span>
                                 <div class="flex-1">
                                     <span class="font-bold text-slate-900 text-[10.5px] block leading-tight">
@@ -2337,6 +2339,7 @@
                                     <input type="text" 
                                            name="catatan_potensi" 
                                            x-model="catatanPotensi1"
+                                           @click.stop
                                            @input="triggerAutoSaveIndikator()"
                                            placeholder="Tuliskan saran posisi promosi..." 
                                            {{ !$canEditIndikator ? 'readonly' : '' }}
@@ -2346,17 +2349,16 @@
 
                             <!-- Option 2 -->
                             <label class="flex items-start gap-2 cursor-pointer group">
-                                <input type="radio" 
+                                <input type="checkbox" 
                                        id="potensi_2" 
-                                       name="pilihan_potensi" 
                                        value="2" 
-                                       x-model="pilihanPotensi"
-                                       @change="saveIndikatorToServer(false)"
-                                       {{ ($indikator['pilihan_potensi'] ?? 1) == 2 ? 'checked' : '' }}
+                                       :checked="Number(pilihanPotensi) === 2"
+                                       @change="togglePotensi(2)"
                                        {{ !$canEditIndikator ? 'disabled' : '' }}
-                                       class="sr-only peer">
-                                <span class="w-3.5 h-3.5 border border-slate-900 bg-white flex items-center justify-center font-bold text-[10px] text-slate-900 flex-shrink-0 mt-0.5 peer-checked:bg-slate-900 peer-checked:text-white transition-colors">
-                                    <span x-show="pilihanPotensi == 2" class="font-black text-[11px]">✓</span>
+                                       class="sr-only">
+                                <span :class="Number(pilihanPotensi) === 2 ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'"
+                                      class="w-3.5 h-3.5 border border-slate-900 flex items-center justify-center font-bold text-[10px] flex-shrink-0 mt-0.5 transition-colors">
+                                    <span x-show="Number(pilihanPotensi) === 2" x-cloak class="font-black text-[11px]">✓</span>
                                 </span>
                                 <div class="flex-1">
                                     <span class="font-bold text-slate-900 text-[10.5px] block leading-tight">
@@ -2370,6 +2372,7 @@
                                     <input type="text" 
                                            name="catatan_2" 
                                            x-model="catatanPotensi2"
+                                           @click.stop
                                            @input="triggerAutoSaveIndikator()"
                                            placeholder="Tuliskan catatan pelatihan / pengembangan..." 
                                            {{ !$canEditIndikator ? 'readonly' : '' }}
@@ -2379,17 +2382,16 @@
 
                             <!-- Option 3 -->
                             <label class="flex items-start gap-2 cursor-pointer group">
-                                <input type="radio" 
+                                <input type="checkbox" 
                                        id="potensi_3" 
-                                       name="pilihan_potensi" 
                                        value="3" 
-                                       x-model="pilihanPotensi"
-                                       @change="saveIndikatorToServer(false)"
-                                       {{ ($indikator['pilihan_potensi'] ?? 1) == 3 ? 'checked' : '' }}
+                                       :checked="Number(pilihanPotensi) === 3"
+                                       @change="togglePotensi(3)"
                                        {{ !$canEditIndikator ? 'disabled' : '' }}
-                                       class="sr-only peer">
-                                <span class="w-3.5 h-3.5 border border-slate-900 bg-white flex items-center justify-center font-bold text-[10px] text-slate-900 flex-shrink-0 mt-0.5 peer-checked:bg-slate-900 peer-checked:text-white transition-colors">
-                                    <span x-show="pilihanPotensi == 3" class="font-black text-[11px]">✓</span>
+                                       class="sr-only">
+                                <span :class="Number(pilihanPotensi) === 3 ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'"
+                                      class="w-3.5 h-3.5 border border-slate-900 flex items-center justify-center font-bold text-[10px] flex-shrink-0 mt-0.5 transition-colors">
+                                    <span x-show="Number(pilihanPotensi) === 3" x-cloak class="font-black text-[11px]">✓</span>
                                 </span>
                                 <div class="flex-1">
                                     <span class="font-bold text-slate-900 text-[10.5px] block leading-tight">
@@ -2403,6 +2405,7 @@
                                     <input type="text" 
                                            name="alasan_3" 
                                            x-model="catatanPotensi3"
+                                           @click.stop
                                            @input="triggerAutoSaveIndikator()"
                                            placeholder="Tuliskan alasan..." 
                                            {{ !$canEditIndikator ? 'readonly' : '' }}
@@ -2412,17 +2415,16 @@
 
                             <!-- Option 4 -->
                             <label class="flex items-start gap-2 cursor-pointer group">
-                                <input type="radio" 
+                                <input type="checkbox" 
                                        id="potensi_4" 
-                                       name="pilihan_potensi" 
                                        value="4" 
-                                       x-model="pilihanPotensi"
-                                       @change="saveIndikatorToServer(false)"
-                                       {{ ($indikator['pilihan_potensi'] ?? 1) == 4 ? 'checked' : '' }}
+                                       :checked="Number(pilihanPotensi) === 4"
+                                       @change="togglePotensi(4)"
                                        {{ !$canEditIndikator ? 'disabled' : '' }}
-                                       class="sr-only peer">
-                                <span class="w-3.5 h-3.5 border border-slate-900 bg-white flex items-center justify-center font-bold text-[10px] text-slate-900 flex-shrink-0 mt-0.5 peer-checked:bg-slate-900 peer-checked:text-white transition-colors">
-                                    <span x-show="pilihanPotensi == 4" class="font-black text-[11px]">✓</span>
+                                       class="sr-only">
+                                <span :class="Number(pilihanPotensi) === 4 ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'"
+                                      class="w-3.5 h-3.5 border border-slate-900 flex items-center justify-center font-bold text-[10px] flex-shrink-0 mt-0.5 transition-colors">
+                                    <span x-show="Number(pilihanPotensi) === 4" x-cloak class="font-black text-[11px]">✓</span>
                                 </span>
                                 <div class="flex-1">
                                     <span class="font-bold text-slate-900 text-[10.5px] block leading-tight">
@@ -2436,6 +2438,7 @@
                                     <input type="text" 
                                            name="alasan_4" 
                                            x-model="catatanPotensi4"
+                                           @click.stop
                                            @input="triggerAutoSaveIndikator()"
                                            placeholder="Tuliskan alasan..." 
                                            {{ !$canEditIndikator ? 'readonly' : '' }}
@@ -3194,7 +3197,7 @@ function penilaianApp() {
                         draftData.append('scores[' + code + ']', curScores[code]);
                     }
                 }
-                draftData.append('pilihan_potensi', this.pilihanPotensi);
+                draftData.append('pilihan_potensi', this.pilihanPotensi ? String(this.pilihanPotensi) : '');
                 draftData.append('catatan_potensi', this.getActiveCatatanPotensi());
                 draftData.append('catatan_2', this.catatanPotensi2 || '');
                 draftData.append('alasan_3', this.catatanPotensi3 || '');
@@ -3213,17 +3216,41 @@ function penilaianApp() {
         },
 
         // Indikator Evaluasi Potensi Karyawan state
-        pilihanPotensi: {{ (int)($indikator['pilihan_potensi'] ?? 1) }},
-        catatanPotensi1: @json(($indikator['pilihan_potensi'] ?? 1) == 1 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
-        catatanPotensi2: @json(($indikator['pilihan_potensi'] ?? 1) == 2 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
-        catatanPotensi3: @json(($indikator['pilihan_potensi'] ?? 1) == 3 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
-        catatanPotensi4: @json(($indikator['pilihan_potensi'] ?? 1) == 4 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
+        @php
+            $rawPilihanPotensi = $indikator['pilihan_potensi'] ?? null;
+            $initPilihanPotensi = in_array((int)$rawPilihanPotensi, [1, 2, 3, 4], true) ? (int)$rawPilihanPotensi : null;
+        @endphp
+        pilihanPotensi: @json($initPilihanPotensi),
+        catatanPotensi1: @json($initPilihanPotensi === 1 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
+        catatanPotensi2: @json($initPilihanPotensi === 2 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
+        catatanPotensi3: @json($initPilihanPotensi === 3 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
+        catatanPotensi4: @json($initPilihanPotensi === 4 ? ($commentMeta['currentCatatan'] ?? ($indikator['catatan_potensi'] ?? '')) : ''),
         kelebihan: @json($commentMeta['currentKelebihan'] ?? ($indikator['kelebihan'] ?? '')),
         kekurangan: @json($commentMeta['currentKekurangan'] ?? ($indikator['kekurangan'] ?? '')),
 
+        hasIndikatorChanges: false,
         isSavingIndikator: false,
         saveStatusMessage: '',
         saveTimeout: null,
+
+        togglePotensi(val) {
+            if (!{{ $canEditIndikator ? 'true' : 'false' }}) return;
+            const numericVal = Number(val);
+            if (Number(this.pilihanPotensi) === numericVal) {
+                this.pilihanPotensi = null;
+            } else {
+                this.pilihanPotensi = numericVal;
+            }
+            this.markIndikatorDirty();
+        },
+
+        markIndikatorDirty() {
+            if (!{{ $canEditIndikator ? 'true' : 'false' }}) return;
+            this.hasIndikatorChanges = true;
+            if (this.saveStatusMessage && this.saveStatusMessage.startsWith('✓ Tersimpan')) {
+                this.saveStatusMessage = '';
+            }
+        },
 
         getActiveCatatanPotensi() {
             if (this.pilihanPotensi == 1) return this.catatanPotensi1 || '';
@@ -3234,12 +3261,7 @@ function penilaianApp() {
         },
 
         triggerAutoSaveIndikator() {
-            if (!{{ $canEditIndikator ? 'true' : 'false' }}) return;
-            if (this.saveTimeout) clearTimeout(this.saveTimeout);
-            this.saveStatusMessage = 'Menyimpan perubahan...';
-            this.saveTimeout = setTimeout(() => {
-                this.saveIndikatorToServer(false);
-            }, 500);
+            this.markIndikatorDirty();
         },
 
         manualSaveIndikator() {
@@ -3257,7 +3279,7 @@ function penilaianApp() {
 
             const formData = new FormData();
             formData.append('_token', '{{ csrf_token() }}');
-            formData.append('pilihan_potensi', this.pilihanPotensi);
+            formData.append('pilihan_potensi', this.pilihanPotensi ? String(this.pilihanPotensi) : '');
             formData.append('catatan_potensi', activeCatatan);
             formData.append('catatan_2', this.catatanPotensi2 || '');
             formData.append('alasan_3', this.catatanPotensi3 || '');
@@ -3274,6 +3296,7 @@ function penilaianApp() {
                 const res = await response.json();
                 this.isSavingIndikator = false;
                 if (res.success) {
+                    this.hasIndikatorChanges = false;
                     this.saveStatusMessage = '✓ Tersimpan (' + (res.saved_at || new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'})) + ')';
                     if (showAlert) {
                         alert('Indikator Evaluasi Potensi Karyawan berhasil disimpan!');
